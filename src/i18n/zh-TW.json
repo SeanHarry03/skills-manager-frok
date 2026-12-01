@@ -234,6 +234,7 @@
     "hint": "之後隨時可以在側邊欄的「備份」頁連線或還原備份。"
   },
   "mySkills": {
+    "aliasHint": "本機顯示名稱。留空可還原為「{{name}}」。",
     "title": "技能庫",
     "applyToDefault": "套用 Preset",
     "applied": "已套用",

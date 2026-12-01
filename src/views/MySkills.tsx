@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import { cn } from "../utils";
 import { useApp } from "../context/AppContext";
 import { useSkillViewMode } from "../hooks/useSkillViewMode";
+import { useSkillAliases } from "../hooks/useSkillAliases";
 import { useMultiSelect } from "../hooks/useMultiSelect";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { TagRenameDialog } from "../components/TagRenameDialog";
@@ -301,7 +302,7 @@ export function MySkills() {
     setFilterMode("all");
   };
 
-  const skillDisplayNames = useMemo(() => {
+  const defaultDisplayNames = useMemo(() => {
     const nameCounts = new Map<string, number>();
     for (const skill of skills) {
       nameCounts.set(skill.name, (nameCounts.get(skill.name) || 0) + 1);
@@ -319,6 +320,7 @@ export function MySkills() {
     }
     return displayNames;
   }, [skills]);
+  const { skillDisplayNames, aliases, renameAction, renameDialog } = useSkillAliases(defaultDisplayNames);
 
   const { filtered, sourceOptions, preSelectionSourceGroups } = useMemo(() => {
     const result = skills.filter((skill) => {
@@ -1183,6 +1185,7 @@ export function MySkills() {
   // The "…" menu of a grid card, a list row and the detail sheet: one list so
   // the three cannot drift apart.
   const skillMenuActions = (skill: ManagedSkill): CardAction[] => [
+    renameAction(skill.id),
     {
       key: "check",
       label: t("mySkills.updateActions.check"),
@@ -1911,9 +1914,11 @@ export function MySkills() {
         </DndContext>
       )}
 
+      {renameDialog}
       <SkillDetailPanel
         key={selectedSkill?.id ?? "skill-detail-empty"}
         skill={selectedSkill}
+        displayName={selectedSkill ? aliases.get(selectedSkill.id) : undefined}
         onClose={closeSkillDetail}
         tools={tools}
         toolToggles={toolToggles}

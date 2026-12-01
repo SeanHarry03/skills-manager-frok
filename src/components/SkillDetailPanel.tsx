@@ -57,6 +57,7 @@ type ContentTab = "local" | "diff" | "source" | "files";
 
 interface Props {
   skill: ManagedSkill | null;
+  displayName?: string;
   onClose: () => void;
   tools?: ToolInfo[];
   toolToggles?: SkillToolToggle[] | null;
@@ -96,6 +97,7 @@ export function SkillDetailPanel(props: Props) {
 
 function SkillDetailPanelContent({
   skill,
+  displayName,
   onClose,
   tools,
   toolToggles,
@@ -470,7 +472,7 @@ function SkillDetailPanelContent({
   return (
     <DetailSheet
       open={true}
-      title={skill.name}
+      title={displayName ?? skill.name}
       icon={sourceIcon(skill.source_type, "h-[18px] w-[18px]")}
       subtitle={sourceShort ? `${sourceType} · ${sourceShort}` : sourceType}
       description={skill.description}
