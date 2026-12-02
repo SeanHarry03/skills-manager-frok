@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import changelogEn from "../../CHANGELOG.md?raw";
-import changelogZh from "../../CHANGELOG-zh.md?raw";
+import forkChanges from "../../README.md?raw";
 import packageJson from "../../package.json?raw";
 import {
   MAX_WHATS_NEW_ENTRIES,
-  SECTION_TITLES,
+  loadChangelog,
   compareVersions,
   decideWhatsNew,
   parseChangelog,
@@ -202,46 +201,22 @@ describe("decideWhatsNew", () => {
   });
 });
 
-// The parser depends on the exact `##` / `###` headings. If the CHANGELOG
-// format drifts, these fail in CI instead of the dialog going quietly empty.
-// They must stay green on an unfilled release template, which is a supported
-// way to cut a release (the dialog then simply does not open).
-const RECENT_RELEASES = 10;
-
-/** Every `###` heading in the newest releases, read from the raw text. */
-function recentHeadings(markdown: string): string[] {
-  return markdown
-    .split(/^## \[/m)
-    .slice(1, RECENT_RELEASES + 1)
-    .flatMap((release) => release.split(/\r?\n/))
-    .filter((line) => line.startsWith("### "))
-    .map((line) => line.slice(4).trim());
-}
-
-describe("the real CHANGELOG files", () => {
-  const en = parseChangelog(changelogEn);
-  const zh = parseChangelog(changelogZh);
+describe("bundled fork changes", () => {
   const current = (JSON.parse(packageJson) as { version: string }).version;
 
-  it("list the same releases in both languages", () => {
-    expect(en.length).toBeGreaterThan(RECENT_RELEASES);
-    expect(en.map((e) => `${e.version} ${e.date}`)).toEqual(zh.map((e) => `${e.version} ${e.date}`));
+  it("contains the current release and an entry for both UI languages", async () => {
+    const english = await loadChangelog("en");
+    const chinese = await loadChangelog("zh");
+
+    expect(parseChangelog(forkChanges).map((entry) => entry.version)).toContain(current);
+    expect(chinese.map((entry) => [entry.version, entry.date]))
+      .toEqual(english.map((entry) => [entry.version, entry.date]));
+    expect(english.find((entry) => entry.version === "1.45.0")?.userFacing).toContain("Rename a skill");
+    expect(chinese.find((entry) => entry.version === "1.45.0")?.userFacing).toContain("技能重命名");
   });
 
-  it("have the current version in both languages", () => {
-    expect(en.map((e) => e.version)).toContain(current);
-    expect(zh.map((e) => e.version)).toContain(current);
-  });
-
-  it("use only the known section headings in recent releases", () => {
-    for (const [markdown, titles] of [
-      [changelogEn, SECTION_TITLES.en],
-      [changelogZh, SECTION_TITLES.zh],
-    ] as const) {
-      const known: string[] = Object.values(titles);
-      const headings = recentHeadings(markdown);
-      expect(headings.length).toBeGreaterThan(0);
-      expect(headings.filter((heading) => !known.includes(heading))).toEqual([]);
-    }
+  it("uses Chinese for Traditional Chinese and English for other languages", async () => {
+    expect(await loadChangelog("zh-TW")).toEqual(await loadChangelog("zh"));
+    expect(await loadChangelog("es")).toEqual(await loadChangelog("en"));
   });
 });

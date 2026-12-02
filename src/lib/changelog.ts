@@ -37,20 +37,21 @@ export const SECTION_TITLES = {
   en: { overview: "Release Overview", userFacing: "User-facing", developer: "Developer & Governance" },
   zh: { overview: "发布概览", userFacing: "用户可见更新", developer: "开发者与治理更新" },
 } as const;
-const OVERVIEW_TITLES = new Set<string>([SECTION_TITLES.en.overview, SECTION_TITLES.zh.overview]);
-const USER_FACING_TITLES = new Set<string>([SECTION_TITLES.en.userFacing, SECTION_TITLES.zh.userFacing]);
-
 /** A line of the release template's placeholder: a list item with no text. */
 const EMPTY_LIST_ITEM = /^\s*-\s*$/;
 
 /**
  * Splits a CHANGELOG into releases, newest first as written. A version that
- * appears twice keeps its first entry (CHANGELOG.md has a leftover empty
- * template above the real 1.14.3), so versions are unique and safe as keys.
+ * appears twice keeps its first entry, so versions are unique and safe as keys.
  * A section holding nothing but empty list items (the `- ` placeholders of an
  * unfilled release template) reads as empty.
  */
-export function parseChangelog(markdown: string): ChangelogEntry[] {
+export function parseChangelog(markdown: string, language?: keyof typeof SECTION_TITLES): ChangelogEntry[] {
+  const translations = language ? [SECTION_TITLES[language]] : Object.values(SECTION_TITLES);
+  const overviewTitles = new Set<string>(translations.map((titles) => titles.overview));
+  const userFacingTitles = new Set<string>(translations.map((titles) => titles.userFacing));
+
+
   const entries: ChangelogEntry[] = [];
   const seen = new Set<string>();
   let entry: ChangelogEntry | null = null;
@@ -84,9 +85,9 @@ export function parseChangelog(markdown: string): ChangelogEntry[] {
     if (heading) {
       flushSection();
       const title = heading[1];
-      section = OVERVIEW_TITLES.has(title)
+      section = overviewTitles.has(title)
         ? "overview"
-        : USER_FACING_TITLES.has(title)
+        : userFacingTitles.has(title)
           ? "userFacing"
           : null;
       continue;
@@ -166,15 +167,10 @@ export async function decideWhatsNew({
   return entries.length > 0 ? { entries, record: "onClose" } : { entries: [], record: "now" };
 }
 
-/**
- * The CHANGELOG bundled with this build, in the UI language: Chinese for zh
- * and zh-TW (as the i18n fallback does), English otherwise. Each file is its
- * own chunk, fetched only here.
- */
+/** Read the fork's changes in the same language as the update dialog. */
 export async function loadChangelog(language: string): Promise<ChangelogEntry[]> {
-  const raw =
-    language === "zh" || language === "zh-TW"
-      ? (await import("../../CHANGELOG-zh.md?raw")).default
-      : (await import("../../CHANGELOG.md?raw")).default;
-  return parseChangelog(raw);
+  const { default: markdown } = await import("../../README.md?raw");
+  const locale = language === "zh" || language === "zh-TW" ? "zh" : "en";
+
+  return parseChangelog(markdown, locale);
 }
