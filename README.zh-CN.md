@@ -54,6 +54,12 @@
 <p align="center"><strong>设置</strong></p>
 <p align="center"><img src="assets/demo/settings.png" width="800" alt="设置" /></p>
 
+## 本 fork 新增功能：技能重命名
+
+在技能库的卡片、列表或详情页打开「…」→「重命名」，输入别名并保存。例如，可以把 `diagnosing-bugs` 显示为「排查故障」。用原名或别名都能搜到同一个技能。
+
+别名保存在本机，重启应用后仍然有效。Agent 继续使用技能原名。再次打开「重命名」，清空输入框并保存，即可恢复默认显示名。
+
 ## 功能
 
 <p align="center">
