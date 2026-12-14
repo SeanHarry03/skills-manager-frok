@@ -21,6 +21,22 @@ Choose a Git folder or individual skills in the Git import preview. Browse witho
 
 在 Windows x64 上安装项目依赖后，运行 `npm run tauri:build:windows`。安装包生成在 `src-tauri/target/release/bundle/nsis/`。此命令跳过更新器签名产物，保留默认发布流程的配置。
 
+## [1.46.3] - 2026-12-13
+
+### 用户可见更新
+
+- 修复文件变动导致启动更新检查反复执行、通知堆积的问题。定时更新仍按设置运行。
+- 确认上游已删除某个 Git 技能后，保留本地副本并停止后台重试。手动更新可重新查找已移动或恢复的技能。
+- 修复重新索引或恢复备份后丢失安装时指定名称的问题。
+- 修复技能卡片中操作按钮的无障碍访问问题，支持通过拖拽手柄使用键盘排序。
+
+### User-facing
+
+- Run the startup skill update check once per launch and prevent duplicate notifications. Scheduled checks still follow your settings.
+- Keep local copies when a Git skill disappears upstream. Background checks skip it until you retry manually.
+- Preserve names chosen during installation across reindexing and backup restores.
+- Keep card actions accessible and support keyboard sorting from the drag handle.
+
 ## [1.46.2] - 2026-12-13
 
 ### 用户可见更新
