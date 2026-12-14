@@ -17,6 +17,22 @@ Agency 角色会转换为标准 `SKILL.md`。默认只入库，不部署。导�
 
 Choose a Git folder or individual skills in the Git import preview. Browse without deploying. Enable a folder recursively for a tool, then undo the same batch to keep prior deployments. Copy a member to create an independent root skill. Use the folder refresh button to review upstream changes. Local conflicts and upstream removals are retained. Generated Agency skills require explicit invocation by default. This version uses database schema 10.
 
+## Windows x64 本地打包
+
+在 Windows x64 上安装项目依赖后，运行 `npm run tauri:build:windows`。安装包生成在 `src-tauri/target/release/bundle/nsis/`。此命令跳过更新器签名产物，保留默认发布流程的配置。
+
+## [1.45.1] - 2026-12-13
+
+### 用户可见更新
+
+- 新增 Git 仓库分级管理和 Agency Agents 导入，支持按文件夹批量启用、撤销和复制为独立 Skill。
+- 升级前请退出托盘程序，备份技能库和配置。首次启动会升级数据库，回退到 1.45.0 需恢复旧库。
+
+### User-facing
+
+- Import Agency Agents into Git folders, enable or undo a batch, and copy individual skills to the library root.
+- Quit the tray app and back up your library and settings before upgrading. Rolling back to 1.45.0 requires the pre-upgrade database.
+
 ## [1.45.0] - 2026-12-01
 
 ### 用户可见更新
