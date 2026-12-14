@@ -125,6 +125,7 @@ function SortableSkillItem({
   const handle = !disabled ? (
     <div
       ref={setActivatorNodeRef}
+      {...attributes}
       {...listeners}
       onClick={(e) => e.stopPropagation()}
       title={handleTitle}
@@ -138,7 +139,7 @@ function SortableSkillItem({
   ) : null;
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes} className={cn("h-full", className)}>
+    <div ref={setNodeRef} style={style} className={cn("h-full", className)}>
       {children(handle)}
     </div>
   );
@@ -828,6 +829,9 @@ export function MySkills() {
       if (result.refreshed > 0) {
         toast.success(t("mySkills.batchUpdated", { count: result.refreshed }));
       }
+      if (result.source_gone.length > 0) {
+        toast.info(t("mySkills.batchSourceGone", { count: result.source_gone.length }));
+      }
       if (result.unchanged > 0) {
         toast.info(t("mySkills.batchAlreadyUpToDate", { count: result.unchanged }));
       }
@@ -871,6 +875,9 @@ export function MySkills() {
       const result = await api.batchUpdateSkills(updatableSkills.map((skill) => skill.id));
       if (result.refreshed > 0) {
         toast.success(t("mySkills.batchUpdated", { count: result.refreshed }));
+      }
+      if (result.source_gone.length > 0) {
+        toast.info(t("mySkills.batchSourceGone", { count: result.source_gone.length }));
       }
       if (result.unchanged > 0) {
         toast.info(t("mySkills.batchAlreadyUpToDate", { count: result.unchanged }));
@@ -959,7 +966,9 @@ export function MySkills() {
           });
           return;
         }
-        if (result.content_changed) {
+        if (result.skill.update_status === "source_gone") {
+          toast.info(t("mySkills.updateStatus.sourceGone"));
+        } else if (result.content_changed) {
           toast.success(t("mySkills.updateActions.updated"));
         } else {
           toast.info(t("mySkills.updateActions.alreadyUpToDate"));
@@ -1280,6 +1289,12 @@ export function MySkills() {
       return {
         label: "Update",
         className: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+      };
+    }
+    if (skill.update_status === "source_gone") {
+      return {
+        label: t("mySkills.updateStatus.sourceGone"),
+        className: "bg-surface-active text-muted",
       };
     }
     if (skill.update_status === "source_missing") {
@@ -1651,7 +1666,7 @@ export function MySkills() {
                       : undefined
                   }
                   handleTitle={t("mySkills.dragToReorder")}
-                  handleClassName="absolute inset-0 flex cursor-grab items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:text-muted group-hover:opacity-100 active:cursor-grabbing"
+                  handleClassName="absolute inset-0 flex cursor-grab items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:text-muted group-hover:opacity-100 focus:opacity-100 active:cursor-grabbing"
                 >
                 {(dragHandle) => (
                 <div
@@ -1834,7 +1849,7 @@ export function MySkills() {
                 disabled={!canDrag}
                 className={menuSkillId === skill.id ? "relative z-30" : undefined}
                 handleTitle={t("mySkills.dragToReorder")}
-                handleClassName="absolute inset-0 flex cursor-grab items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:text-muted group-hover:opacity-100 active:cursor-grabbing"
+                handleClassName="absolute inset-0 flex cursor-grab items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:text-muted group-hover:opacity-100 focus:opacity-100 active:cursor-grabbing"
               >
               {(dragHandle) => (
               <div

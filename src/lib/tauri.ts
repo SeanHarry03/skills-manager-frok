@@ -397,6 +397,7 @@ export const updateSkill = (skillId: string, approvedRemovals?: string | null) =
   });
 
 export interface BatchUpdateSkillsResult {
+  source_gone: string[];
   refreshed: number;
   unchanged: number;
   /** Skills left alone because updating would have removed files. */
