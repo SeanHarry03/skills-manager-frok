@@ -990,6 +990,9 @@ pub fn delete_managed_skills_by_ids(
         let mut failed = Vec::new();
 
         for skill_id in skill_ids {
+            crate::core::exclusive::require_unpinned(store, skill_id)?;
+        }
+        for skill_id in skill_ids {
             let Some(skill) = store.get_skill_by_id(skill_id)? else {
                 store.log_audit(
                     AuditDraft::new("remove")

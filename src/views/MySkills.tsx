@@ -28,7 +28,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
-import { useNavigate } from "react-router-dom";
+import { DeploymentBar, PinButton, useDeployment } from "../context/DeploymentContext";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cn } from "../utils";
@@ -178,7 +179,9 @@ export function MySkills() {
   const [folderPath, setFolderPath] = useState<string[]>([]);
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
   const [sourceSelection, setSourceSelection] = useState<Set<string>>(new Set());
-  const [filterMode, setFilterMode] = useState<"all" | "enabled" | "available">("all");
+  const deployment = useDeployment();
+  const { scope: filterMode, setScope: setFilterMode, state: deploymentState } = deployment;
+  const location = useLocation();
   // Which channel (`source_type`) a skill came through — git, skills.sh, a
   // site, a local install, an import. Distinct from the Source grouping below.
   const [channelFilters, setChannelFilters] = useState<Set<string>>(new Set());
@@ -190,6 +193,15 @@ export function MySkills() {
   const [tagToRename, setTagToRename] = useState<string | null>(null);
   const [tagToDelete, setTagToDelete] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    if (location.state?.deploymentScope) {
+      setFolderPath([]);
+      setSearch("");
+      setChannelFilters(new Set());
+      setTagFilters(new Set());
+      setSourceSelection(new Set());
+    }
+  }, [location.key, location.state]);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const refreshAfterDeleteRef = useRef<number | null>(null);
   const [batchDeleteConfirm, setBatchDeleteConfirm] = useState(false);
@@ -354,6 +366,9 @@ export function MySkills() {
         if (!matchUntagged && !matchTag) return false;
       }
 
+      if (filterMode === "live") return deploymentState?.installed.includes(skill.id) ?? false;
+      if (filterMode === "off") return deploymentState && !deploymentState.installed.includes(skill.id);
+      if (filterMode === "pinned") return deploymentState?.pins.includes(skill.id) ?? false;
       if (!viewedPreset) return true;
 
       const enabledInPreset = skill.preset_ids.includes(viewedPreset.id);
@@ -394,7 +409,7 @@ export function MySkills() {
       sourceOptions: candidates,
       preSelectionSourceGroups: groups,
     };
-  }, [skills, skillDisplayNames, normalizedQuery, channelFilters, tagFilters, sourceSelection, filterMode, viewedPreset, presetSkillOrder]);
+  }, [skills, skillDisplayNames, normalizedQuery, channelFilters, tagFilters, sourceSelection, filterMode, deploymentState, viewedPreset, presetSkillOrder]);
 
   const { leaves: filtered, folders } = useMemo(
     () => directoryContents(matched, folderPath, normalizedQuery !== ""),
@@ -1216,6 +1231,12 @@ export function MySkills() {
   // the three cannot drift apart.
   const skillMenuActions = (skill: ManagedSkill): CardAction[] => [
     renameAction(skill.id),
+    ...(deploymentState ? [{
+      key: "pin",
+      label: t(deploymentState.pins.includes(skill.id) ? "deployment.unpin" : "deployment.pin") + " · " + deployment.agent?.display_name,
+      icon: <span>★</span>,
+      onSelect: () => deployment.togglePins([skill.id], !deploymentState.pins.includes(skill.id)),
+    }] : []),
     ...(skill.source_type === "repository" ? [{
       key: "independent",
       label: t("repository.copy"),
@@ -1288,6 +1309,7 @@ export function MySkills() {
 
       </div>
 
+      <DeploymentBar />
       <div className="app-toolbar">
         <div className="flex flex-1 items-center gap-3">
           <div className="relative w-full min-w-[200px] max-w-[280px]">
@@ -1305,7 +1327,7 @@ export function MySkills() {
           </div>
 
           <div className="app-segmented app-toolbar-segmented shrink-0">
-            {(["all", "enabled", "available"] as const).map((mode) => (
+            {(["all", "enabled", "available", "pinned", "live", "off"] as const).map((mode) => (
               <button
                 key={mode}
                 onClick={() => setFilterMode(mode)}
@@ -1314,7 +1336,7 @@ export function MySkills() {
                   filterMode === mode && "app-segmented-button-active"
                 )}
               >
-                {t(`mySkills.filters.${mode}`)}
+                {t(["pinned", "live", "off"].includes(mode) ? "deployment." + mode : "mySkills.filters." + mode)}
               </button>
             ))}
           </div>
@@ -1448,6 +1470,12 @@ export function MySkills() {
           selectedCount={selectedIds.size}
           isAllSelected={isAllSelected}
           actions={[
+            ...([true, false].map((shouldPin) => ({
+              key: shouldPin ? "pin" : "unpin",
+              label: t(shouldPin ? "deployment.pin" : "deployment.unpin"),
+              icon: <span>{shouldPin ? "★" : "☆"}</span>,
+              onSelect: () => deployment.togglePins([...selectedIds], shouldPin),
+            }))),
             ...(viewedPreset && togglableSelectedSkills.length > 0
               ? [{
                   key: "toggle",
@@ -1665,6 +1693,7 @@ export function MySkills() {
                         </>
                       )}
                     </div>
+                    <PinButton id={skill.id} />
                     <h3
                       className="flex-1 truncate text-[14px] font-semibold text-primary group-hover:text-accent-light"
                       title={displayName}
@@ -1846,6 +1875,7 @@ export function MySkills() {
                   )}
                 </div>
 
+                <PinButton id={skill.id} />
                 <h3
                   className="w-[180px] shrink-0 truncate text-[14px] font-semibold text-secondary group-hover:text-primary"
                   title={displayName}

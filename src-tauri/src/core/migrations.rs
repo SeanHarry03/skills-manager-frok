@@ -2,7 +2,7 @@ use anyhow::{bail, Context, Result};
 use rusqlite::Connection;
 
 /// Current schema version. Bump this when adding a new migration.
-const LATEST_VERSION: u32 = 10;
+const LATEST_VERSION: u32 = 11;
 
 /// Run all pending migrations on the database.
 ///
@@ -62,6 +62,30 @@ fn migrate_step(conn: &Connection, from_version: u32) -> Result<()> {
                     skill_id TEXT PRIMARY KEY REFERENCES skills(id) ON DELETE CASCADE,
                     imported_hash TEXT NOT NULL
                 );",
+            )?;
+            Ok(())
+        }
+        10 => {
+            // These are local deployment preferences. Synced preset metadata may be rebuilt.
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS pinned_skills (
+                    tool TEXT NOT NULL,
+                    skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY(tool, skill_id)
+                );
+                CREATE TABLE IF NOT EXISTS exclusive_preset_state (
+                    tool TEXT PRIMARY KEY,
+                    preset_id TEXT,
+                    members TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS preset_switch_snapshots (
+                    tool TEXT PRIMARY KEY,
+                    snapshot TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );"
             )?;
             Ok(())
         }

@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
+import { DeploymentProvider } from "../src/context/DeploymentContext";
 import { MySkills } from "../src/views/MySkills";
 
 const library = ["alpha", "beta"].map(id => ({
@@ -37,7 +38,7 @@ it.each(["grid", "list"])("renames, searches, reloads and resets in %s mode", as
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   const mount = (key: number) => act(async () => {
-    root.render(<MemoryRouter><MySkills key={key} /></MemoryRouter>);
+    root.render(<MemoryRouter><DeploymentProvider><MySkills key={key} /></DeploymentProvider></MemoryRouter>);
   });
   const openRename = async () => {
     await act(() => container.querySelector<HTMLButtonElement>('button[aria-label="mySkills.moreActions"]')!.click());

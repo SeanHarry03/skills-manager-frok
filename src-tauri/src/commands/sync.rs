@@ -58,6 +58,7 @@ fn unsync_skill_for_tool_in_preset(
     skill_id: &str,
     tool: &str,
 ) -> Result<(), AppError> {
+    crate::core::exclusive::check_remove(store, tool, skill_id)?;
     let targets = store
         .get_targets_for_skill(skill_id)
         .map_err(AppError::db)?;
@@ -123,6 +124,7 @@ fn unsync_skill_from_tool_internal(
     skill_id: &str,
     tool: &str,
 ) -> Result<(), AppError> {
+    crate::core::exclusive::check_remove(store, tool, skill_id)?;
     let targets = store
         .get_targets_for_skill(skill_id)
         .map_err(AppError::db)?;
@@ -345,7 +347,7 @@ pub async fn set_skill_tool_toggle(
             .map_err(AppError::db)?
             .as_deref()
             == Some(preset_id.as_str());
-        if is_active {
+        if is_active && !crate::core::exclusive::is_exclusive(&store, &tool) {
             if enabled {
                 sync_skill_to_tool_internal(&store, &skill_id, &tool)?;
             } else {
@@ -363,7 +365,7 @@ pub async fn set_skill_tool_toggle(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::core::central_repo;
     use crate::core::skill_store::{ScenarioRecord, SkillRecord, SkillTargetRecord};
@@ -371,7 +373,7 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
 
-    fn sample_skill(id: &str, name: &str, central_path: &std::path::Path) -> SkillRecord {
+    pub(crate) fn sample_skill(id: &str, name: &str, central_path: &std::path::Path) -> SkillRecord {
         SkillRecord {
             id: id.to_string(),
             name: name.to_string(),
@@ -395,7 +397,7 @@ mod tests {
         }
     }
 
-    fn write_skill_dir(base: &std::path::Path, dir_name: &str, marker: &str) -> PathBuf {
+    pub(crate) fn write_skill_dir(base: &std::path::Path, dir_name: &str, marker: &str) -> PathBuf {
         let dir = base.join(dir_name);
         fs::create_dir_all(&dir).unwrap();
         fs::write(
@@ -407,7 +409,7 @@ mod tests {
         dir
     }
 
-    fn configure_single_custom_tool(store: &SkillStore, target_base: &std::path::Path) {
+    pub(crate) fn configure_single_custom_tool(store: &SkillStore, target_base: &std::path::Path) {
         let custom_tools = vec![CustomToolDef {
             key: "test_agent".to_string(),
             display_name: "Test Agent".to_string(),
@@ -443,7 +445,7 @@ mod tests {
     }
 
     /// Custom agents `(key, skills dir)`, every built-in disabled, copy mode.
-    fn configure_custom_tools(store: &SkillStore, tools: &[(&str, &std::path::Path)]) {
+    pub(crate) fn configure_custom_tools(store: &SkillStore, tools: &[(&str, &std::path::Path)]) {
         let custom_tools: Vec<CustomToolDef> = tools
             .iter()
             .map(|(key, dir)| CustomToolDef {

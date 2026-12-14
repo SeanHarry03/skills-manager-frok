@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "sonner";
+import { DeploymentProvider } from "./context/DeploymentContext";
 import { AppProvider } from "./context/AppContext";
 import { ThemeProvider, useThemeContext } from "./context/ThemeContext";
 import { HelpDialog } from "./components/HelpDialog";
@@ -38,6 +39,7 @@ function App() {
     <ThemeProvider>
       <AppProvider>
         <BrowserRouter>
+          <DeploymentProvider>
           <Routes>
             <Route element={<Layout />}>
               <Route path="/" element={<Dashboard />} />
@@ -52,6 +54,7 @@ function App() {
               <Route path="/settings" element={<Settings />} />
             </Route>
           </Routes>
+          </DeploymentProvider>
           <HelpDialog />
           <CloseActionGuard />
           <FirstRunRestoreDialog />

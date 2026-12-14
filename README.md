@@ -21,6 +21,21 @@ Choose a Git folder or individual skills in the Git import preview. Browse witho
 
 在 Windows x64 上安装项目依赖后，运行 `npm run tauri:build:windows`。安装包生成在 `src-tauri/target/release/bundle/nsis/`。此命令跳过更新器签名产物，保留默认发布流程的配置。
 
+## [1.46.0] - 2026-12-13
+
+### 用户可见更新
+
+- 在左侧选择全局 Agent，点击独占，确认预设和常驻技能。首次切换可把原部署保存为备份预设。叠加模式仍是默认值。
+- 独占模式下点击其他预设切换，右键仅浏览。在技能库点击星标设置常驻，或选择多个技能、整个 Git 文件夹。编辑预设后需重新应用。
+- “实际启用”只统计该 Agent 的受管全局部署。独占时临时添加的技能在下次切换时关闭。仅保留常驻、退出独占和撤销切换都可在技能库操作。
+- 首次启动升级到数据库 v11。请提前退出程序并备份。部署策略保存在本机。外部、系统、插件和项目技能不由独占模式移除。
+
+### User-facing
+
+- Choose an agent and preview an exclusive preset. Stack mode remains the default. Right-click to browse without switching. Use stars to pin skills or pin the contents of a Git folder.
+- Reapply after edits, switch to pins only, undo the last switch or exit exclusive mode. Temporary skills expire on the next switch. Only managed global deployments are in scope.
+- Back up before the schema 11 upgrade. Deployment policies stay on this machine.
+
 ## [1.45.1] - 2026-12-13
 
 ### 用户可见更新

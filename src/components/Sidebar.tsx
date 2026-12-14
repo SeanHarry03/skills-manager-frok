@@ -1,3 +1,4 @@
+import { DeploymentControls, useDeployment } from "../context/DeploymentContext";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -46,10 +47,11 @@ function getSyncHealthIndicator(health: SyncHealth, skillCount: number): { color
 }
 
 export function Sidebar() {
+  const deployment = useDeployment();
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const { presets, viewedPreset, setViewedPresetId, closeSkillDetail, refreshPresets, refreshManagedSkills, projects, refreshProjects, tools, managedSkills, appUpdate } = useApp();
+  const { presets, viewedPreset, setViewedPresetId, refreshPresets, refreshManagedSkills, projects, refreshProjects, tools, managedSkills, appUpdate } = useApp();
   const [showCreate, setShowCreate] = useState(false);
   const [showAddProject, setShowAddProject] = useState(false);
   const [renameTarget, setRenameTarget] = useState<{ id: string; name: string; icon?: string | null; description?: string | null } | null>(null);
@@ -172,12 +174,15 @@ export function Sidebar() {
     { name: t("sidebar.backup"), path: "/backup", icon: CloudUpload },
   ];
 
-  const handleSwitchPreset = (id: string) => {
-    closeSkillDetail();
-    setViewedPresetId(id);
-    if (location.pathname !== "/my-skills") {
-      navigate("/my-skills");
+  const handleSwitchPreset = (id: string, browseOnly = false) => {
+    const active = deployment.state;
+    if (!browseOnly && active?.exclusive && deployment.direct && active.preset !== id) {
+      deployment.switchTo(id);
+      return;
     }
+
+    setViewedPresetId(id);
+    deployment.openScope(active?.exclusive || browseOnly ? "enabled" : "all");
   };
 
   const handleCreatePreset = async (name: string, description?: string, icon?: string) => {
@@ -406,6 +411,11 @@ export function Sidebar() {
               <Link
                 key={item.path}
                 to={item.path}
+                onClick={() => {
+                  if (item.path === "/my-skills") {
+                    deployment.setScope("all");
+                  }
+                }}
                 className={cn(
                   "flex items-center gap-2.5 px-2.5 py-[7px] rounded-md text-[14px] leading-5 font-medium transition-colors outline-none",
                   isActive
@@ -426,6 +436,7 @@ export function Sidebar() {
         {/* Scrollable section */}
         <div className="px-2.5 flex-1 overflow-y-auto scrollbar-hide min-h-0">
 
+          <DeploymentControls />
           {/* ── Presets ── */}
           <div className="mb-1.5 px-2.5 flex items-center gap-1">
             <button
@@ -467,7 +478,11 @@ export function Sidebar() {
                               >
                                 <button
                                   onClick={() => handleSwitchPreset(preset.id)}
-                                  title={preset.description || undefined}
+                                  onContextMenu={(event) => {
+                                    event.preventDefault();
+                                    handleSwitchPreset(preset.id, true);
+                                  }}
+                                  title={deployment.state?.exclusive ? t("deployment.click") : preset.description || undefined}
                                   className={cn(
                                     "flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left text-[14px] leading-5 outline-none",
                                     isActive ? "font-medium text-primary" : "text-tertiary group-hover:text-secondary"
@@ -484,6 +499,9 @@ export function Sidebar() {
                                     <PresetIcon className="h-3 w-3" />
                                   </span>
                                   <span className="flex-1 truncate">{preset.name}</span>
+                                  {deployment.state?.preset === preset.id && (
+                                    <span className="text-emerald-500" title={t("deployment.running")}>●</span>
+                                  )}
                                   <span className="ml-auto flex h-[18px] w-[32px] shrink-0 items-center justify-end group-hover:hidden">
                                     {preset.skill_count > 0 && (
                                       <span

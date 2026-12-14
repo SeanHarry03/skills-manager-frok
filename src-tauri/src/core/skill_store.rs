@@ -11,7 +11,7 @@ use super::crypto;
 const SENSITIVE_KEYS: &[&str] = &["proxy_url", "git_backup_remote_url"];
 
 pub struct SkillStore {
-    conn: Mutex<Connection>,
+    pub(super) conn: Mutex<Connection>,
     secret_key: [u8; 32],
 }
 

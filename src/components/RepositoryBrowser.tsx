@@ -1,3 +1,4 @@
+import { useDeployment } from "../context/DeploymentContext";
 import { useState } from "react";
 import { Folder, FolderOpen, Github, RefreshCw, Settings2, Trash2, Layers } from "lucide-react";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -84,7 +85,8 @@ export function RepositoryBrowser({ folders, titles, rename, onOpen, isGrid }: P
   const { tools, viewedPreset, refreshManagedSkills, refreshPresets, refreshTools } = useApp();
   const [request, setRequest] = useState<Request | null>(null);
   const [isChecking, setChecking] = useState(false);
-  const [selectedTool, selectTool] = useState("codex");
+  const deployment = useDeployment();
+  const { tool: selectedTool, selectTool } = deployment;
 
   const available = tools.filter((item) => item.enabled && item.installed);
   const tool = available.find((item) => item.key === selectedTool) ?? available[0];
@@ -141,6 +143,21 @@ export function RepositoryBrowser({ folders, titles, rename, onOpen, isGrid }: P
           toast.error(t("repository.failed", { count: result.failed.length }));
         }
       } else {
+        if (operation === "enable" && deployment.state?.exclusive) {
+          const owned = readBatch(folder.path, toolKey);
+          const { enable } = batchMembers(folder.members, toolKey, owned);
+          const additions = enable.map((skill) => skill.id);
+          const handled = await deployment.intercept(toolKey, additions, async () => {
+            const current = await api.getManagedSkills();
+            const targets = current.flatMap((skill) => skill.targets.filter((target) =>
+              target.tool === toolKey && (owned.has(target.id) || additions.includes(skill.id))
+            ));
+            localStorage.setItem(batchKey(folder.path, toolKey), JSON.stringify(targets.map((item) => item.id)));
+          });
+
+          if (handled) return;
+        }
+
         const failures = await runBatch(request, toolKey, viewedPreset?.id);
         if (failures.length) {
           toast.error(t("repository.failed", { count: failures.length }), { description: failures.join(", ") });
@@ -164,6 +181,12 @@ export function RepositoryBrowser({ folders, titles, rename, onOpen, isGrid }: P
     const source = folder.path[0];
     const actions: CardAction[] = [
       rename(id),
+      { key: "pin", label: t("deployment.pin"), icon: <span>★</span>,
+        onSelect: () => deployment.togglePins(folder.members.map((skill) => skill.id), true) },
+      { key: "unpin", label: t("deployment.unpin"), icon: <span>☆</span>,
+        onSelect: () => deployment.togglePins(folder.members.map((skill) => skill.id), false) },
+      { key: "choose", label: t("deployment.folder"), icon: <Layers size={14} />,
+        onSelect: () => deployment.folder(folder.members.map((skill) => skill.id)) },
       { key: "reveal", label: t("repository.reveal"), icon: <FolderOpen size={14} />,
         onSelect: () => void openDirectory(folder).catch(report) },
     ];

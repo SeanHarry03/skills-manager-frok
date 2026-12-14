@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
+import { DeploymentProvider } from "../src/context/DeploymentContext";
 import { MySkills } from "../src/views/MySkills";
 import { batchMembers, directoryContents } from "../src/lib/repositoryTree";
 import type { ManagedSkill, SkillTarget } from "../src/lib/tauri";
@@ -83,7 +84,7 @@ it.each(["grid", "list"])("browses safely and enables only descendants in %s", a
   };
 
   try {
-    await act(async () => root.render(<MemoryRouter><MySkills /></MemoryRouter>));
+    await act(async () => root.render(<MemoryRouter><DeploymentProvider><MySkills /></DeploymentProvider></MemoryRouter>));
     expect(container.querySelector('[title="role-0"]')).toBeNull();
     expect(container.querySelector('[title="solo"]')).toBeTruthy();
     await click("agency-agents-zh");

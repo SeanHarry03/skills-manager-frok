@@ -218,6 +218,7 @@ pub fn delete_preset_internal(store: &SkillStore, id: &str) -> Result<(), AppErr
         == Some(id);
 
     sync_metadata::with_repo_lock("delete preset", || {
+        crate::core::exclusive::check_preset_delete(store, id)?;
         if was_active {
             store.clear_active_scenario()?;
         }
@@ -271,6 +272,22 @@ async fn apply_preset_to_default_impl(
     // happen before the switch make this a harmless no-op refresh.
     refresh_tray_menu_best_effort(&app);
     result.and_then(scenario_service::refusals_to_error)
+}
+
+#[tauri::command]
+pub async fn add_preset_members(
+    app: tauri::AppHandle,
+    preset_id: String,
+    skill_ids: Vec<String>,
+    store: State<'_, Arc<SkillStore>>,
+) -> Result<(), AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        set_preset_skills_internal(&store, &preset_id, &skill_ids, true)
+    })
+    .await??;
+    refresh_tray_menu_best_effort(&app);
+    Ok(())
 }
 
 #[tauri::command]

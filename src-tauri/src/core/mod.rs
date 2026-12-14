@@ -7,6 +7,7 @@ pub mod content_hash;
 pub mod crypto;
 pub mod error;
 pub mod file_manager;
+pub mod exclusive;
 pub mod file_watcher;
 pub mod git2_engine;
 pub mod git_backup;

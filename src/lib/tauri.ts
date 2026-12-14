@@ -825,6 +825,9 @@ export const switchPreset = (id: string) =>
 export const applyPresetToDefault = (id: string) =>
   invoke<void>("apply_preset_to_default", { id });
 
+export const addPresetMembers = (presetId: string, skillIds: string[]) =>
+  invoke<void>("add_preset_members", { presetId, skillIds });
+
 export const addSkillToPreset = (skillId: string, presetId: string) =>
   invoke<void>("add_skill_to_preset", { skillId, presetId });
 

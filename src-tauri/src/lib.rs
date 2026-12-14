@@ -1126,6 +1126,9 @@ pub fn run() {
             commands::agent_workspace::update_global_local_skill_from_center,
             commands::agent_workspace::delete_global_local_skill,
             // Presets
+            core::exclusive::deployment_status,
+            core::exclusive::plan_deployment,
+            core::exclusive::commit_deployment,
             commands::presets::get_presets,
             commands::presets::get_active_preset,
             commands::presets::create_preset,
@@ -1134,6 +1137,7 @@ pub fn run() {
             commands::presets::switch_preset,
             commands::presets::apply_preset_to_default,
             commands::presets::apply_preset_to_coding_agents,
+            commands::presets::add_preset_members,
             commands::presets::add_skill_to_preset,
             commands::presets::remove_skill_from_preset,
             commands::presets::reorder_presets,
