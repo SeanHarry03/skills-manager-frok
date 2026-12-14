@@ -329,6 +329,7 @@ pub struct GitSkillPreview {
 
 #[derive(Debug, serde::Serialize)]
 pub struct GitPreviewResult {
+    pub repository_kind: Option<&'static str>,
     pub temp_dir: String,
     pub skills: Vec<GitSkillPreview>,
 }
@@ -1020,9 +1021,16 @@ pub fn delete_managed_skills_by_ids(
 
             let central = PathBuf::from(&skill.central_path);
             if central.exists() {
-                std::fs::remove_dir_all(&central).ok();
+                if let Err(error) = std::fs::remove_dir_all(&central) {
+                    log::warn!("Unable to remove {}: {error}", central.display());
+                    failed.push(skill_id.clone());
+                    continue;
+                }
             }
 
+            if skill.source_type == "repository" {
+                super::repositories::prune_empty_parents(&central);
+            }
             store.delete_skill(skill_id)?;
             store.log_audit(
                 AuditDraft::new("remove")
@@ -1529,6 +1537,7 @@ pub async fn preview_git_install(
                     .collect();
                 Ok(GitPreviewResult {
                     temp_dir: downloaded.temp_dir.to_string_lossy().to_string(),
+                    repository_kind: None,
                     skills,
                 })
             })();
@@ -1574,6 +1583,13 @@ pub async fn preview_git_install(
 
         let build_preview = || -> Result<GitPreviewResult, AppError> {
             let skill_dir = resolve_skill_dir(&temp_dir, parsed.subpath.as_deref(), None)?;
+            if super::agency::is_agency(&parsed.clone_url) {
+                return Ok(GitPreviewResult {
+                    temp_dir: temp_dir.to_string_lossy().to_string(),
+                    repository_kind: Some("agency"),
+                    skills: super::agency::discover(&skill_dir, &temp_dir)?,
+                });
+            }
             let dirs = collect_git_skill_dirs(&skill_dir);
 
             let skills: Vec<GitSkillPreview> = dirs
@@ -1599,6 +1615,7 @@ pub async fn preview_git_install(
 
             Ok(GitPreviewResult {
                 temp_dir: temp_dir.to_string_lossy().to_string(),
+                repository_kind: Some("git"),
                 skills,
             })
         };
@@ -1745,7 +1762,8 @@ pub async fn check_all_skill_updates(
     let proxy_url = store.proxy_url();
     tauri::async_runtime::spawn_blocking(move || {
         let force_check = force.unwrap_or(false);
-        let skills = store.get_all_skills().map_err(AppError::db)?;
+        let mut skills = store.get_all_skills().map_err(AppError::db)?;
+        skills.retain(|skill| skill.source_type != "repository");
 
         // ── Phase A: resolve every distinct remote once, concurrently ──
         // Collect the git-backed skills that still need a network check keyed by
@@ -3148,7 +3166,7 @@ pub fn check_skill_update_internal_with_remote(
         }
         // A website snapshot has no revision to compare against; it stays
         // `local_only` rather than turning `unknown` on every check.
-        "well-known" => {}
+        "well-known" | "repository" => {}
         _ => {
             store
                 .update_skill_check_state(&skill.id, None, "unknown", None)

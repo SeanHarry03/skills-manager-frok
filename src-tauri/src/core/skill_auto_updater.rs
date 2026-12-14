@@ -150,6 +150,8 @@ fn run_round_blocking(store: &SkillStore) -> Result<(), String> {
         .get_all_skills()
         .map_err(|err| format!("get_all_skills failed: {err}"))?
         .into_iter()
+        // A folder is refreshed from a single checkout, never once per member.
+        .filter(|skill| skill.source_type != "repository")
         .map(|s| s.id)
         .collect();
 

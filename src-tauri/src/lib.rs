@@ -1028,6 +1028,8 @@ pub fn run() {
             commands::skills::install_git,
             commands::skills::preview_git_install,
             commands::skills::confirm_git_install,
+            commands::repositories::import_repository,
+            commands::repositories::copy_independent_skill,
             commands::skills::cancel_git_preview,
             commands::skills::install_from_skillssh,
             commands::skills::check_skill_update,

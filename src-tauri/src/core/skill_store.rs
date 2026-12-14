@@ -468,6 +468,27 @@ impl SkillStore {
         Ok(())
     }
 
+    /// Keep the last imported hash separate from the live hash refreshed on startup.
+    pub fn repository_hashes(&self) -> Result<std::collections::HashMap<String, String>> {
+        let conn = self.conn.lock().unwrap();
+        let mut query = conn.prepare("SELECT skill_id, imported_hash FROM repository_hashes")?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn save_repository_hashes<'a>(&self, skills: impl Iterator<Item = &'a SkillRecord>) -> Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let transaction = conn.transaction()?;
+        for skill in skills {
+            transaction.execute(
+                "INSERT OR REPLACE INTO repository_hashes(skill_id, imported_hash) VALUES (?1, ?2)",
+                params![skill.id, skill.content_hash],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub fn delete_skill(&self, id: &str) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute("DELETE FROM skills WHERE id = ?1", params![id])?;
