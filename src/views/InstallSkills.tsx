@@ -68,6 +68,8 @@ export function InstallSkills() {
   const [gitPreview, setGitPreview] = useState<GitPreviewResult | null>(null);
   const [gitPreviewRepoUrl, setGitPreviewRepoUrl] = useState<string | null>(null);
   const [gitSelections, setGitSelections] = useState<{ rel_path: string; name: string; description: string | null; selected: boolean }[]>([]);
+  const [canInvokeImplicitly, setImplicitInvocation] = useState(false);
+  const [isFolderImport, setFolderImport] = useState(false);
   const [gitConfirmLoading, setGitConfirmLoading] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [scanLoading, setScanLoading] = useState(false);
@@ -497,6 +499,8 @@ export function InstallSkills() {
       );
       const preview = await api.previewGitInstall(url);
       toast.dismiss(toastId);
+      setImplicitInvocation(false);
+      setFolderImport(preview.repository_kind === "agency" || (preview.repository_kind === "git" && preview.skills.length > 1));
       setGitPreview(preview);
       setGitPreviewRepoUrl(url);
       setGitSelections(preview.skills.map((s) => ({
@@ -536,13 +540,23 @@ export function InstallSkills() {
     if (selected.length === 0) return;
     setGitConfirmLoading(true);
     try {
-      await api.confirmGitInstall(
-        repoUrl,
-        gitPreview.temp_dir,
-        selected.map((s) => ({ rel_path: s.rel_path, name: s.name }))
-      );
+      if (isFolderImport || gitPreview.repository_kind === "agency") {
+        const paths = selected.map((item) => item.rel_path);
+        const changes = await api.importRepository(
+          repoUrl, gitPreview.temp_dir, paths, !isFolderImport, true, canInvokeImplicitly
+        );
+        const imported = changes.filter((item) => item.status === "added" || item.status === "updated");
+        const conflicts = changes.filter((item) => item.status === "conflict");
+        toast.success(t("repository.imported", { count: imported.length }));
+        if (conflicts.length) {
+          toast.warning(t("repository.conflict", { count: conflicts.length }));
+        }
+        await api.cancelGitPreview(gitPreview.temp_dir).catch(() => {});
+      } else {
+        await api.confirmGitInstall(repoUrl, gitPreview.temp_dir, selected.map(({ rel_path, name }) => ({ rel_path, name })));
+        toast.success(t("install.toast.success", { name: selected.map((s) => s.name).join(", ") }));
+      }
       await Promise.all([refreshPresets(), refreshManagedSkills()]);
-      toast.success(t("install.toast.success", { name: selected.map((s) => s.name).join(", ") }));
       setGitUrl("");
       setGitPreview(null);
       setGitPreviewRepoUrl(null);
@@ -1531,7 +1545,7 @@ export function InstallSkills() {
             className="absolute inset-0 bg-black/70 backdrop-blur-sm"
             onClick={handleGitPreviewClose}
           />
-          <div className="relative w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-2xl">
+          <div className="relative max-h-[90vh] overflow-y-auto w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-[14px] font-semibold text-primary">{t("install.gitPreview.title")}</h2>
               <button
@@ -1543,6 +1557,27 @@ export function InstallSkills() {
               </button>
             </div>
             <p className="mb-3 text-[13px] text-muted">{t("install.gitPreview.description")}</p>
+
+            {gitPreview.repository_kind && (
+              <div className="mb-3 space-y-2 rounded-lg border border-border p-3 text-[13px]">
+                <div className="font-medium text-primary">
+                  {gitPreview.repository_kind === "agency" ? "Agency Agents" : "Git"} · {gitSelections.length}
+                </div>
+                <select className="app-input w-full" value={isFolderImport ? "folder" : "single"}
+                  onChange={(event) => setFolderImport(event.target.value === "folder")} disabled={gitConfirmLoading}>
+                  <option value="folder">{t("repository.folderImport")}</option>
+                  <option value="single">{t("repository.singleImport")}</option>
+                </select>
+                <p className="text-muted">{t("repository.hint")}</p>
+                {gitPreview.repository_kind === "agency" && (
+                  <label className="flex items-center gap-2 text-secondary">
+                    <input type="checkbox" checked={canInvokeImplicitly} disabled={gitConfirmLoading}
+                      onChange={(event) => setImplicitInvocation(event.target.checked)} />
+                    {t("repository.manual")}
+                  </label>
+                )}
+              </div>
+            )}
 
             {/* Select all / deselect all */}
             <div className="mb-2 flex gap-2">
@@ -1599,10 +1634,11 @@ export function InstallSkills() {
                             prev.map((s, i) => i === idx ? { ...s, name: e.target.value } : s)
                           )
                         }
-                        disabled={!item.selected || gitConfirmLoading}
+                        disabled={isFolderImport || gitPreview.repository_kind === "agency" || !item.selected || gitConfirmLoading}
                         placeholder={t("install.gitPreview.namePlaceholder")}
                         className="app-input w-full bg-background py-1 text-[13px]"
                       />
+                      {isFolderImport && <p className="truncate text-[12px] text-muted" title={item.rel_path}>{item.rel_path}</p>}
                       {item.description ? (
                         <p className="mt-1 truncate text-[12px] text-muted">{item.description}</p>
                       ) : null}

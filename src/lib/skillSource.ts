@@ -143,6 +143,7 @@ const parseLocalUnlessDetached = ({ skill, ref }: SourceContext) =>
  * reference leaves it unplaced; both land in the `unknown` group.
  */
 const SOURCE_RESOLVERS: Record<string, (ctx: SourceContext) => SkillSourceInfo | null> = {
+  repository: ({ ref, resolved }) => parseGitRefPair(resolved, ref),
   git: ({ ref, resolved }) => parseGitRefPair(resolved, ref),
   // `source_ref` is `owner/repo/<skill>`, so the repo URL has to win; the
   // reference is only a fallback when the resolved URL is missing.

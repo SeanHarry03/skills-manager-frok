@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
+  Copy,
   LayoutGrid,
   List,
   CheckCircle2,
@@ -33,6 +34,8 @@ import { toast } from "sonner";
 import { cn } from "../utils";
 import { useApp } from "../context/AppContext";
 import { useSkillViewMode } from "../hooks/useSkillViewMode";
+import { RepositoryBrowser } from "../components/RepositoryBrowser";
+import { directoryContents, folderTitle, roleTitle, skillPath } from "../lib/repositoryTree";
 import { useSkillAliases } from "../hooks/useSkillAliases";
 import { useMultiSelect } from "../hooks/useMultiSelect";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -172,6 +175,7 @@ export function MySkills() {
   // Explicit open/closed choice per source. A source the user never touched
   // keeps its default: a group of one starts open, since collapsing it by
   // default would hide the only skill it holds without saving a row.
+  const [folderPath, setFolderPath] = useState<string[]>([]);
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
   const [sourceSelection, setSourceSelection] = useState<Set<string>>(new Set());
   const [filterMode, setFilterMode] = useState<"all" | "enabled" | "available">("all");
@@ -311,18 +315,24 @@ export function MySkills() {
     const displayNames = new Map<string, string>();
     for (const skill of skills) {
       const dirName = centralDirName(skill);
+      const path = skillPath(skill);
+      path.forEach((segment, index) => {
+        const title = index === 0 ? folderTitle(segment) : segment;
+        displayNames.set(JSON.stringify(path.slice(0, index + 1)), title);
+      });
+
       displayNames.set(
         skill.id,
         (nameCounts.get(skill.name) || 0) > 1 && dirName !== skill.name
           ? dirName
-          : skill.name
+          : roleTitle(skill)
       );
     }
     return displayNames;
   }, [skills]);
   const { skillDisplayNames, aliases, renameAction, renameDialog } = useSkillAliases(defaultDisplayNames);
 
-  const { filtered, sourceOptions, preSelectionSourceGroups } = useMemo(() => {
+  const { filtered: matched, sourceOptions, preSelectionSourceGroups } = useMemo(() => {
     const result = skills.filter((skill) => {
       const displayName = skillDisplayNames.get(skill.id) || skill.name;
       const matchesSearch = skillSearchMatches(normalizedQuery, [
@@ -330,6 +340,8 @@ export function MySkills() {
         displayName,
         centralDirName(skill),
         skill.description,
+        skill.source_type === "repository" ? skill.source_subpath : null,
+        ...skillPath(skill).map((_, index, path) => skillDisplayNames.get(JSON.stringify(path.slice(0, index + 1)))),
       ]);
       if (!matchesSearch) return false;
 
@@ -384,6 +396,12 @@ export function MySkills() {
     };
   }, [skills, skillDisplayNames, normalizedQuery, channelFilters, tagFilters, sourceSelection, filterMode, viewedPreset, presetSkillOrder]);
 
+  const { leaves: filtered, folders } = useMemo(
+    () => directoryContents(matched, folderPath, normalizedQuery !== ""),
+    [matched, folderPath, normalizedQuery]
+  );
+
+
   // Without a source selection the groups from above already describe
   // `filtered`; only a narrowing selection forces a rebuild. That rebuild must
   // keep the labels of the pre-selection groups: path labels are
@@ -391,7 +409,7 @@ export function MySkills() {
   // survivors alone would read `skills` again instead of `a/skills`.
   const sourceGroups = useMemo(() => {
     if (!groupBySource) return null;
-    if (sourceSelection.size === 0) return preSelectionSourceGroups;
+    if (sourceSelection.size === 0) return buildSourceGroups(filtered);
     const labels = new Map(preSelectionSourceGroups.map((group) => [group.key, group.label]));
     return buildSourceGroups(filtered).map((group) => {
       const known = labels.get(group.key);
@@ -430,6 +448,7 @@ export function MySkills() {
     getKey: (s) => s.id,
     isItemActive: (s) => viewedPreset ? s.preset_ids.includes(viewedPreset.id) : true,
     filterSignal: JSON.stringify([
+      folderPath,
       search,
       [...channelFilters].sort(),
       [...tagFilters].sort(),
@@ -1134,6 +1153,7 @@ export function MySkills() {
   const sourceIcon = (type: string) => {
     switch (type) {
       case "git":
+      case "repository":
       case "skillssh":
         return <Github className="h-3 w-3" />;
       case "local":
@@ -1174,8 +1194,18 @@ export function MySkills() {
     });
   }, [skills, selectedIds, viewedPreset, anyDisabled]);
 
-  const sourceTypeLabel = (skill: ManagedSkill) =>
-    skill.source_type === "skillssh" ? "skills.sh" : skill.source_type;
+  function descriptionWithPath(skill: ManagedSkill) {
+    const description = skill.description || "—";
+    if (!searching || skill.source_type !== "repository" || !skill.source_ref) return description;
+
+    const path = folderTitle(skill.source_ref) + " / " + skill.source_subpath;
+    return <><span className="text-accent-light">{path} · </span>{description}</>;
+  }
+
+  const sourceTypeLabel = (skill: ManagedSkill) => {
+    if (skill.source_type === "repository") return t("repository.channel");
+    return skill.source_type === "skillssh" ? "skills.sh" : skill.source_type;
+  };
 
   const refreshLabel = (skill: ManagedSkill) =>
     skill.source_type === "local" || skill.source_type === "import"
@@ -1186,13 +1216,26 @@ export function MySkills() {
   // the three cannot drift apart.
   const skillMenuActions = (skill: ManagedSkill): CardAction[] => [
     renameAction(skill.id),
-    {
+    ...(skill.source_type === "repository" ? [{
+      key: "independent",
+      label: t("repository.copy"),
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: async () => {
+        try {
+          const name = await api.copyIndependentSkill(skill.id);
+          await refreshManagedSkills();
+          toast.success(t("repository.copied", { name }));
+        } catch (error) {
+          toast.error(getErrorMessage(error, t("common.error")));
+        }
+      },
+    }] : [{
       key: "check",
       label: t("mySkills.updateActions.check"),
       icon: <RefreshCw className={cn("h-3.5 w-3.5", checkingSkillId === skill.id && "animate-spin")} />,
       disabled: checkingSkillId === skill.id,
       onSelect: () => handleCheckUpdate(skill),
-    },
+    }]),
     ...(canRefresh(skill)
       ? [{
           key: "refresh",
@@ -1464,7 +1507,22 @@ export function MySkills() {
         />
       )}
 
-      {filtered.length === 0 ? (
+      {folderPath.length > 0 && (
+        <nav className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-secondary">
+          <button className="text-accent-light" onClick={() => setFolderPath([])}>{t("mySkills.title")}</button>
+          {folderPath.map((_, index) => {
+            const path = folderPath.slice(0, index + 1);
+            const key = JSON.stringify(path);
+            return (
+              <button key={key} className="flex items-center gap-2 hover:text-primary" onClick={() => setFolderPath(path)}>
+                <ChevronRight size={14} />{skillDisplayNames.get(key) ?? folderTitle(path[index])}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      {filtered.length === 0 && folders.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center pb-20 text-center">
           <Layers className="mb-4 h-12 w-12 text-faint" />
           <h3 className="mb-1.5 text-[14px] font-semibold text-tertiary">{t("mySkills.noSkills")}</h3>
@@ -1491,6 +1549,8 @@ export function MySkills() {
                 : "flex flex-col gap-0.5"
             )}
           >
+          <RepositoryBrowser folders={folders} titles={skillDisplayNames} rename={renameAction}
+            onOpen={setFolderPath} isGrid={viewMode === "grid"} />
           {sourceRows.map((row) => {
             if (row.kind === "group") {
               const label = row.group.label || t("mySkills.sourcePicker.unknownSource");
@@ -1647,7 +1707,7 @@ export function MySkills() {
 
                   <div className="px-3.5 pb-3">
                     <p className="text-[13px] leading-[18px] text-muted truncate">
-                      {skill.description || "—"}
+                      {descriptionWithPath(skill)}
                     </p>
                     {((badge && !showUpdatePill) || conflictIds.has(skill.id)) && (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -1794,7 +1854,7 @@ export function MySkills() {
                 </h3>
 
                 <p className="min-w-0 flex-1 truncate text-[13px] text-muted">
-                  {skill.description || "—"}
+                  {descriptionWithPath(skill)}
                 </p>
 
                 <div className="flex shrink-0 items-center gap-1.5">

@@ -314,7 +314,24 @@ export interface GitSkillPreview {
   description: string | null;
 }
 
+export interface RepositoryChange {
+  path: string;
+  status: "added" | "updated" | "unchanged" | "conflict" | "removed";
+}
+
+/** Reuse the isolated checkout from Git preview, including for an update dry run. */
+export function importRepository(
+  repoUrl: string, tempDir: string, selected: string[] | null, standalone: boolean, apply: boolean,
+  allowImplicit?: boolean
+) {
+  return invoke<RepositoryChange[]>("import_repository", { repoUrl, tempDir, selected, standalone, apply, allowImplicit });
+}
+
+export const copyIndependentSkill = (skillId: string) =>
+  invoke<string>("copy_independent_skill", { skillId });
+
 export interface GitPreviewResult {
+  repository_kind?: "git" | "agency" | null;
   temp_dir: string;
   skills: GitSkillPreview[];
 }

@@ -20,6 +20,7 @@ export function isKnownChannel(channel: string): channel is KnownChannel {
  * but still have a name: `well-known` is a skill installed from a website.
  */
 const EXTRA_CHANNEL_LABELS: Record<string, string> = {
+  repository: "repository.channel",
   "well-known": "mySkills.sourceFilter.website",
 };
 

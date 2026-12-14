@@ -1,5 +1,22 @@
 # Skills Manager · Fork 更改项
 
+## Git 文件夹与 Agency Agents
+
+1. 在「安装技能 → Git」中粘贴仓库地址。例如 `https://github.com/jnMetaCode/agency-agents-zh`。
+2. 多技能仓库默认选「作为 Git 文件夹导入」。可以勾选部分内容，也可以切回原有的独立导入。
+3. 在技能库点文件夹进入下一级，点面包屑返回。搜索覆盖当前目录及后代。菜单支持本机别名、加入当前预设和删除。存在筛选时，批量操作只针对匹配的条目。
+4. 选择目标工具，点「全部启用」并确认后，才会部署该文件夹下尚未部署的技能。「撤销启用」只撤销同一台设备、同一路径和工具下由该批操作添加且记录仍匹配的部署。单独启用的技能需要单独关闭。
+5. 在文件夹内打开某个技能的「… → 复制为独立 Skill」，会在根目录创建带 `-copy` 后缀的独立副本。副本不继承上游更新、部署和预设关系。
+6. 点仓库卡片的刷新按钮查看差异。确认后会应用新增和修改，包括之前未选择的上游条目。冲突和上游已删除的条目留在本地。文件夹通过该按钮更新。
+
+Agency 角色会转换为标准 `SKILL.md`。默认只入库，不部署。导入时可单独选择是否允许 Codex 自动匹配。默认关闭，部署后可以在 Codex 中用 `$economy-designer` 等技能名点名调用。已部署技能的名称和描述仍可能出现在 Codex 的上下文中。
+
+数据库升级到 v10，增加仓库导入哈希表。原有单项技能及其部署路径不变。旧版软件会拒绝打开新版数据库。
+
+## Git folders and Agency Agents
+
+Choose a Git folder or individual skills in the Git import preview. Browse without deploying. Enable a folder recursively for a tool, then undo the same batch to keep prior deployments. Copy a member to create an independent root skill. Use the folder refresh button to review upstream changes. Local conflicts and upstream removals are retained. Generated Agency skills require explicit invocation by default. This version uses database schema 10.
+
 ## [1.45.0] - 2026-12-01
 
 ### 用户可见更新
