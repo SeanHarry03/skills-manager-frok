@@ -143,21 +143,6 @@ export function RepositoryBrowser({ folders, titles, rename, onOpen, isGrid }: P
           toast.error(t("repository.failed", { count: result.failed.length }));
         }
       } else {
-        if (operation === "enable" && deployment.state?.exclusive) {
-          const owned = readBatch(folder.path, toolKey);
-          const { enable } = batchMembers(folder.members, toolKey, owned);
-          const additions = enable.map((skill) => skill.id);
-          const handled = await deployment.intercept(toolKey, additions, async () => {
-            const current = await api.getManagedSkills();
-            const targets = current.flatMap((skill) => skill.targets.filter((target) =>
-              target.tool === toolKey && (owned.has(target.id) || additions.includes(skill.id))
-            ));
-            localStorage.setItem(batchKey(folder.path, toolKey), JSON.stringify(targets.map((item) => item.id)));
-          });
-
-          if (handled) return;
-        }
-
         const failures = await runBatch(request, toolKey, viewedPreset?.id);
         if (failures.length) {
           toast.error(t("repository.failed", { count: failures.length }), { description: failures.join(", ") });

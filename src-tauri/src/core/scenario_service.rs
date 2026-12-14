@@ -67,7 +67,7 @@ pub fn enabled_installed_adapters_for_scenario_skill(
 
     Ok(adapters
         .into_iter()
-        .filter(|adapter| enabled_set.contains(&adapter.key) && !super::exclusive::is_exclusive(store, &adapter.key))
+        .filter(|adapter| enabled_set.contains(&adapter.key))
         .collect())
 }
 
@@ -953,7 +953,7 @@ pub fn unsync_obsolete_scenario_targets(
     for skill_id in &old_skill_ids {
         let targets = store.get_targets_for_skill(skill_id).unwrap_or_default();
         for target in &targets {
-            if super::exclusive::is_exclusive(store, &target.tool) || super::exclusive::protected(store, &target.tool, skill_id) {
+            if super::exclusive::protected(store, &target.tool, skill_id) {
                 continue;
             }
             let path = PathBuf::from(&target.target_path);
@@ -988,7 +988,7 @@ pub fn unsync_scenario_skills(store: &SkillStore, scenario_id: &str) -> Result<(
     for skill_id in &skill_ids {
         let targets = store.get_targets_for_skill(skill_id).unwrap_or_default();
         for target in &targets {
-            if super::exclusive::is_exclusive(store, &target.tool) || super::exclusive::protected(store, &target.tool, skill_id) {
+            if super::exclusive::protected(store, &target.tool, skill_id) {
                 continue;
             }
             let path = PathBuf::from(&target.target_path);
@@ -1178,6 +1178,7 @@ pub fn ensure_default_startup_scenario(store: &SkillStore) -> Result<(), AppErro
             .map_err(AppError::db)?;
     }
 
+    super::exclusive::retire_legacy_selections(store, &desired_active)?;
     for adapter in tool_adapters::enabled_installed_adapters(store) {
         if let Err(error) = super::exclusive::restore(store, &adapter.key) {
             log::warn!("restore {}: {error}", adapter.key);
@@ -1240,9 +1241,6 @@ pub fn restore_all_skills_sync_included(store: &SkillStore) -> Result<bool, AppE
 pub fn sync_active_scenario_to_tool(store: &SkillStore, tool_key: &str) {
     if let Err(error) = super::exclusive::restore(store, tool_key) {
         log::warn!("restore {tool_key}: {error}");
-    }
-    if super::exclusive::is_exclusive(store, tool_key) {
-        return;
     }
     if let Ok(Some(active_id)) = store.get_active_scenario_id() {
         let Ok(skill_ids) = store.get_skill_ids_for_scenario(&active_id) else {
@@ -1483,7 +1481,7 @@ pub fn set_active_preset_tool_toggles(
         for skill_id in skill_ids {
             store.ensure_scenario_skill_tool_defaults(&active_id, skill_id, &adapter_keys)?;
             for tool in tool_keys {
-                if !super::exclusive::is_exclusive(store, tool) && (enabled || !super::exclusive::protected(store, tool, skill_id)) {
+                if enabled || !super::exclusive::protected(store, tool, skill_id) {
                     store.set_scenario_skill_tool_enabled(&active_id, skill_id, tool, enabled)?;
                 }
             }

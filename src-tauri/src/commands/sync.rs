@@ -347,7 +347,7 @@ pub async fn set_skill_tool_toggle(
             .map_err(AppError::db)?
             .as_deref()
             == Some(preset_id.as_str());
-        if is_active && !crate::core::exclusive::is_exclusive(&store, &tool) {
+        if is_active {
             if enabled {
                 sync_skill_to_tool_internal(&store, &skill_id, &tool)?;
             } else {
@@ -768,6 +768,30 @@ pub(crate) mod tests {
     fn restart(store: &SkillStore) {
         sync_metadata::reindex_from_metadata(store).unwrap();
         scenario_service::ensure_default_startup_scenario(store).unwrap();
+    }
+
+    #[test]
+    fn legacy_exclusive_agent_keeps_its_deployed_set_across_restarts() {
+        let repo = deployed_active_preset_repo();
+        unsync_skill_for_tool_in_preset(&repo.store, "s1", "test_agent").unwrap();
+        let connection = rusqlite::Connection::open(repo._tmp.path().join("repo/test.db")).unwrap();
+        connection.execute(
+            "INSERT INTO exclusive_preset_state VALUES('test_agent', 'active', '[]', 1)", [],
+        ).unwrap();
+
+        for _ in 0..2 {
+            restart(&repo.store);
+            assert!(!repo.deployed.exists());
+        }
+        let remaining: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM exclusive_preset_state", [], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(remaining, 0);
+
+        sync_skill_to_tool_internal(&repo.store, "s1", "test_agent").unwrap();
+        set_active_preset_tool_toggle(&repo.store, "s1", "test_agent", true).unwrap();
+        restart(&repo.store);
+        assert!(repo.deployed.exists());
     }
 
     /// #549: removing an active-preset skill from one agent in the workspace

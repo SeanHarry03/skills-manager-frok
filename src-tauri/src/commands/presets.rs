@@ -218,7 +218,6 @@ pub fn delete_preset_internal(store: &SkillStore, id: &str) -> Result<(), AppErr
         == Some(id);
 
     sync_metadata::with_repo_lock("delete preset", || {
-        crate::core::exclusive::check_preset_delete(store, id)?;
         if was_active {
             store.clear_active_scenario()?;
         }

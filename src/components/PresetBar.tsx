@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cn } from "../utils";
 import { computePresetStatus, type PresetStatusMode } from "../lib/presetStatus";
+import { workspaceSelection } from "../lib/workspaceSelection";
 import { getPresetIconOption } from "../lib/presetIcons";
 import type { ManagedSkill, Preset } from "../lib/tauri";
 import { getErrorMessage } from "../lib/error";
@@ -39,39 +40,72 @@ export function PresetBar({
   const { t } = useTranslation();
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
 
+  const selection = isPinned
+    ? workspaceSelection(presets, managedSkills, agentKeys, existsInWorkspace, isPinned)
+    : null;
+
   const statuses = useMemo(() => {
     const map = new Map<string, ReturnType<typeof computePresetStatus>>();
     for (const preset of presets) {
+      const hasMember = selection
+        ? (skill: ManagedSkill, agentKey: string) => selection.isCounted(skill, agentKey, preset.id)
+        : existsInWorkspace;
+
       map.set(
         preset.id,
-        computePresetStatus(preset, managedSkills, agentKeys, existsInWorkspace, statusMode)
+        computePresetStatus(preset, managedSkills, agentKeys, hasMember, statusMode)
       );
     }
     return map;
-  }, [presets, managedSkills, agentKeys, existsInWorkspace, statusMode]);
+  }, [presets, managedSkills, agentKeys, existsInWorkspace, statusMode, selection]);
 
   const visiblePresets = useMemo(
     () => presets.filter((p) => statuses.get(p.id)?.status !== "empty"),
     [presets, statuses]
   );
 
+  const rememberChoice = useCallback((presetId: string, isEnabled: boolean, failedAgents: Set<string>) => {
+    if (!selection) return;
+
+    for (const agentKey of agentKeys) {
+      if (!failedAgents.has(agentKey)) {
+        selection.remember(presetId, agentKey, isEnabled);
+      }
+    }
+  }, [selection, agentKeys]);
+
   const handleActivate = useCallback(async (preset: Preset) => {
     setLoadingKey(`${preset.id}-add`);
     try {
-      const presetSkills = managedSkills.filter((s) => s.preset_ids.includes(preset.id));
+      const presetSkills = managedSkills.filter((skill) => skill.preset_ids.includes(preset.id));
+      const failedAgents = new Set<string>();
       let added = 0, skipped = 0, failed = 0;
       const failures: string[] = [];
+
       for (const skill of presetSkills) {
         for (const agentKey of agentKeys) {
-          if (existsInWorkspace(skill, agentKey)) { skipped++; continue; }
-          try { await onAddSkill(skill, agentKey); added++; }
-          catch (e) { failed++; failures.push(getErrorMessage(e, t("common.error"))); }
+          if (existsInWorkspace(skill, agentKey)) {
+            skipped++;
+            continue;
+          }
+
+          try {
+            await onAddSkill(skill, agentKey);
+            added++;
+          } catch (error) {
+            failed++;
+            failedAgents.add(agentKey);
+            failures.push(getErrorMessage(error, t("common.error")));
+          }
         }
       }
+
+      rememberChoice(preset.id, true, failedAgents);
       if (added > 0) {
         toast.success(t("presetActions.addedToast", { added, skipped }));
       } else if (failed === 0) {
-        toast.info(t("presetActions.nothingToAdd"));
+        const message = selection ? "presetActions.selectedCovered" : "presetActions.nothingToAdd";
+        toast.info(t(message, { name: preset.name }));
       }
       if (failed > 0) {
         toast.error(
@@ -86,14 +120,20 @@ export function PresetBar({
     } finally {
       setLoadingKey(null);
     }
-  }, [agentKeys, existsInWorkspace, managedSkills, onAddSkill, onComplete, t]);
+  }, [agentKeys, existsInWorkspace, managedSkills, onAddSkill, onComplete, rememberChoice, selection, t]);
 
   const handleDeactivate = useCallback(async (preset: Preset) => {
     const pairs = managedSkills
-      .filter((s) => s.preset_ids.includes(preset.id))
+      .filter((skill) => skill.preset_ids.includes(preset.id))
       .flatMap((skill) =>
         agentKeys
-          .filter((agentKey) => existsInWorkspace(skill, agentKey) && !isPinned?.(skill.id, agentKey))
+          .filter((agentKey) => {
+            if (isPinned?.(skill.id, agentKey) || selection?.isShared(skill, agentKey, preset.id)) return false;
+
+            return selection
+              ? selection.isCounted(skill, agentKey, preset.id)
+              : existsInWorkspace(skill, agentKey);
+          })
           .map((agentKey) => ({ skill, agentKey }))
       );
     // Busy before asking, so a second click cannot start another removal.
@@ -102,14 +142,25 @@ export function PresetBar({
       if (confirmRemove && !(await confirmRemove(pairs))) return;
       let removed = 0, failed = 0;
       const failures: string[] = [];
+      const failedAgents = new Set<string>();
+
       for (const { skill, agentKey } of pairs) {
-        try { await onRemoveSkill(skill, agentKey); removed++; }
-        catch (e) { failed++; failures.push(getErrorMessage(e, t("common.error"))); }
+        try {
+          await onRemoveSkill(skill, agentKey);
+          removed++;
+        } catch (error) {
+          failed++;
+          failedAgents.add(agentKey);
+          failures.push(getErrorMessage(error, t("common.error")));
+        }
       }
+
+      rememberChoice(preset.id, false, failedAgents);
       if (removed > 0) {
         toast.success(t("presetActions.removedToast", { removed }));
       } else if (failed === 0) {
-        toast.info(t("presetActions.nothingToRemove"));
+        const message = selection ? "presetActions.unselectedCovered" : "presetActions.nothingToRemove";
+        toast.info(t(message, { name: preset.name }));
       }
       if (failed > 0) {
         toast.error(
@@ -124,7 +175,7 @@ export function PresetBar({
     } finally {
       setLoadingKey(null);
     }
-  }, [agentKeys, confirmRemove, existsInWorkspace, isPinned, managedSkills, onComplete, onRemoveSkill, t]);
+  }, [agentKeys, confirmRemove, existsInWorkspace, isPinned, managedSkills, onComplete, onRemoveSkill, rememberChoice, selection, t]);
 
   if (visiblePresets.length === 0) return null;
 
@@ -150,6 +201,7 @@ export function PresetBar({
                   else handleActivate(preset);
                 }}
                 disabled={busy}
+                aria-pressed={s.status === "active"}
                 title={preset.description ? `${preset.name} — ${preset.description}` : preset.name}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[12px] font-medium transition-colors disabled:opacity-50",

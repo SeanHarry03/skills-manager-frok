@@ -8,13 +8,12 @@ import { useApp } from "./AppContext";
 import { getErrorMessage } from "../lib/error";
 import * as api from "../lib/tauri";
 import {
-  applyDeployment, canSkipPreview, getDeployment, isTemporary, pinnedAfter, previewDeployment,
+  applyDeployment, getDeployment, pinnedAfter, previewDeployment,
   type Deployment, type ChangeRequest, type Preview, type Scope,
 } from "../lib/exclusive";
 
 //#region State and actions
-type Panel = "first" | "preview" | "manual" | "folder" | "settings";
-type Completed = () => Promise<void> | void;
+type Panel = "preview" | "folder";
 const button = "app-button-secondary text-[12px] px-2 py-1 rounded-md hover:bg-surface-hover disabled:opacity-50";
 const primary = "rounded-md bg-accent px-3 py-1.5 text-[13px] text-white disabled:opacity-50";
 
@@ -35,16 +34,11 @@ function useController() {
   const [panel, setPanel] = useState<Panel>();
   const [draft, setDraft] = useState<Preview>();
   const [scope, setScope] = useState<Scope>("all");
-  const [pins, setPins] = useState<string[]>([]);
   const [preset, setPreset] = useState("");
   const [ids, setIds] = useState<string[]>([]);
-  const [target, setTarget] = useState("");
   const [name, setName] = useState("");
-  const [backup, setBackup] = useState(true);
-  const [skip, setSkip] = useState(() => localStorage.getItem("deployment.skip") === "yes");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
-  const completion = useRef<Completed | null>(null);
   const pending = useRef(false);
 
   // Keep library stars and repository batches scoped to the last visited workspace.
@@ -84,7 +78,6 @@ function useController() {
   }
 
   function close() {
-    completion.current = null;
     setPanel(undefined);
     setDraft(undefined);
   }
@@ -112,45 +105,18 @@ function useController() {
   }
 
   async function commit(plan: Preview) {
-    if (plan.request.action === "switch" && !plan.before.exclusive && backup && plan.before.installed.length) {
-      const title = t("deployment.saved") + " · " + plan.request.tool + " · " + new Date().toLocaleString();
-      const saved = await api.createPreset(title);
-      await addMembers(saved.id, plan.before.installed);
-      setBackup(false);
-    }
-
     await applyDeployment(plan);
-    const completed = completion.current;
     close();
     setRevision((previous) => previous + 1);
 
     toast.success(t("deployment.updated"));
     await app.refreshAppData();
-    await completed?.();
   }
 
   async function preview(request: ChangeRequest) {
     const plan = await previewDeployment(request);
-    if (skip && canSkipPreview(plan) && plan.before.preset !== request.preset) {
-      await commit(plan);
-      return;
-    }
-
     setDraft(plan);
     setPanel("preview");
-  }
-
-  function switchTo(id: string | null) {
-    if (!state) return;
-    if (!state.exclusive) {
-      setPins(state.pins);
-      setPreset(id ?? "");
-      setBackup(true);
-      setPanel("first");
-      return;
-    }
-
-    void perform(() => preview({ tool, action: "switch", preset: id }));
   }
 
   function togglePins(members: string[], shouldPin: boolean) {
@@ -166,20 +132,6 @@ function useController() {
     setPanel("folder");
   }
 
-  /** Ask once for a batch, including manual installs targeting another agent. */
-  async function intercept(key: string, members: string[], done: Completed) {
-    const current = await getDeployment(key);
-    if (!current.exclusive || members.length === 0) return false;
-
-    setTarget(key);
-    setIds(members);
-    setPreset(current.preset ?? "");
-    setPins(current.pins);
-    completion.current = done;
-    setPanel("manual");
-    return true;
-  }
-
   async function submitFolder() {
     const id = preset || (await api.createPreset(name.trim())).id;
     await addMembers(id, ids);
@@ -187,24 +139,10 @@ function useController() {
     toast.success(t("repository.done"));
   }
 
-  async function manual(choice: "pins" | "temporary" | "append") {
-    if (choice === "append") {
-      await preview({ action: "append", tool: target, preset, extra: ids });
-      return;
-    }
-
-    if (choice === "pins") {
-      await preview({ action: "pins", tool: target, pins: pinnedAfter(pins, ids, true) });
-      return;
-    }
-    await preview({ action: "temporary", tool: target, extra: ids });
-  }
-
   return {
-    tool, agents, agent, state, selectTool, scope, setScope, openScope, togglePins, switchTo,
-    revision, busy, panel, setPanel, close, perform, preview, draft, commit, skip, setSkip,
-    preset, setPreset, backup, setBackup, pins, setPins, folder, submitFolder, name, setName,
-    intercept, manual, target, ids,
+    tool, agents, agent, state, selectTool, scope, setScope, openScope, togglePins,
+    revision, busy, panel, close, perform, draft, commit,
+    preset, setPreset, folder, submitFolder, name, setName,
   };
 }
 
@@ -249,31 +187,23 @@ export function PinButton({ id }: { id: string }) {
     title={t(pinned ? "deployment.unpin" : "deployment.pin") + " · " + agent.display_name}
     onClick={(event) => { event.stopPropagation(); togglePins([id], !pinned); }}>
     <Star size={15} fill={pinned ? "currentColor" : "none"} />
-    {isTemporary(state, id) && t("deployment.temp")}
   </button>;
 }
 //#endregion
 
 //#region Preview and setup dialogs
 function ChangeList({ plan }: { plan: Preview }) {
-  const { managedSkills, presets } = useApp();
+  const { managedSkills } = useApp();
   const { t } = useTranslation();
-  const { skip, setSkip } = useDeployment();
   const names = new Map(managedSkills.map((skill) => [skill.id, skill.name]));
   const groups = [
     ["add", plan.add, "text-emerald-500"],
-    ["remove", plan.remove, "text-red-500"],
     ["pinned", plan.keep.filter((id) => plan.next.pins.includes(id)), "text-amber-500"],
     ["keep", plan.keep.filter((id) => !plan.next.pins.includes(id)), "text-secondary"],
   ] as const;
-  const title = presets.find((item) => item.id === plan.next.preset)?.name
-    ?? t(plan.next.exclusive ? "deployment.only" : "deployment.stack");
-
   return <>
     <div className="break-all text-[12px] text-muted">{plan.request.tool} · {plan.root}</div>
-    <div className="font-medium text-primary">{title} · {t("deployment.live")} {plan.before.installed.length} → {plan.add.length + plan.keep.length} · {t("deployment.pinned")} {plan.before.pins.length} → {plan.next.pins.length}</div>
-    {plan.request.action === "exit" && <p>{t("deployment.exitnote")}</p>}
-    {plan.request.action === "switch" && !plan.next.members.length && <p className="text-amber-500">{t("deployment.empty")}</p>}
+    <div className="font-medium text-primary">{t("deployment.live")} {plan.before.installed.length} → {plan.add.length + plan.keep.length} · {t("deployment.pinned")} {plan.before.pins.length} → {plan.next.pins.length}</div>
     {groups.map(([key, items, color]) => items.length > 0 && <section key={key} className="rounded-lg border border-border-subtle p-2">
       <div className={color}>{t("deployment." + key)} · {items.length}</div>
       <div className="mt-1 max-h-28 overflow-auto break-words text-[12px]">{items.map((id) => names.get(id) ?? id).join(" · ")}</div>
@@ -288,52 +218,6 @@ function ChangeList({ plan }: { plan: Preview }) {
       return <p key={key}>{t("deployment." + key)} · {changed.map((id) => names.get(id)).join(" · ")}</p>;
     })}
     <p className="text-muted">{t("deployment.warn")}</p>
-    {canSkipPreview(plan) && <Preference value={skip} update={setSkip} name="skip" />}
-  </>;
-}
-
-function Preference({ value, update, name }: { value: boolean; update: (checked: boolean) => void; name: "skip" }) {
-  const { t } = useTranslation();
-  return <label className="flex items-center gap-2">
-    <input type="checkbox" checked={value} onChange={(event) => {
-      update(event.target.checked);
-      localStorage.setItem("deployment." + name, event.target.checked ? "yes" : "no");
-    }} />
-    {t("deployment.skip")}
-  </label>;
-}
-
-function InitialPins() {
-  const { managedSkills, presets } = useApp();
-  const { t } = useTranslation();
-  const { state, pins, setPins, backup, setBackup, preset, setPreset } = useDeployment();
-  if (!state) return null;
-  const names = new Map(managedSkills.map((skill) => [skill.id, skill.name]));
-
-  return <>
-    <label className="flex items-center gap-2">
-      Preset
-      <select className="app-input min-w-0 flex-1" value={preset} onChange={(event) => setPreset(event.target.value)}>
-        {presets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        <option value="">{t("deployment.only")}</option>
-      </select>
-    </label>
-    <p>{t("deployment.hint")}</p>
-    <div className="flex items-center gap-2">
-      <button className={button} onClick={() => setPins(pinnedAfter(pins, state.installed, true))}>{t("deployment.all")}</button>
-      <button className={button} onClick={() => setPins([])}>{t("deployment.clear")}</button>
-      <span>{t("deployment.pinned")} {pins.length}</span>
-    </div>
-    <div className="max-h-56 overflow-auto rounded-lg border border-border-subtle p-2">
-      {[...new Set([...state.installed, ...state.pins])].map((id) => <label key={id} className="flex items-center gap-2 py-1">
-        <input type="checkbox" checked={pins.includes(id)} onChange={(event) => setPins(pinnedAfter(pins, [id], event.target.checked))} />
-        {names.get(id) ?? id}
-      </label>)}
-    </div>
-    {state.installed.length > 0 && <label className="flex items-center gap-2">
-      <input type="checkbox" checked={backup} onChange={(event) => setBackup(event.target.checked)} />
-      {t("deployment.backup")}
-    </label>}
   </>;
 }
 
@@ -341,8 +225,8 @@ function PolicyDialog() {
   const { t } = useTranslation();
   const { presets } = useApp();
   const {
-    panel, close, busy, state, draft, perform, commit, preview, tool, pins, preset, setPreset,
-    name, setName, submitFolder, manual, target, ids, skip, setSkip,
+    panel, close, busy, draft, perform, commit, tool, preset, setPreset,
+    name, setName, submitFolder,
   } = useDeployment();
 
   useEffect(() => {
@@ -358,14 +242,11 @@ function PolicyDialog() {
   }, [panel, busy, close]);
 
   if (!panel) return null;
-  const titles = { first: "choose", settings: "policy", preview: draft?.request.action ?? "switch", manual: "manual", folder: "folder" };
-  const showApply = panel === "first" || panel === "preview" || panel === "folder";
-  const agent = panel === "manual" ? target : draft?.request.tool ?? tool;
+  const title = panel === "folder" ? "deployment.folder" : "deployment.pins";
+  const agent = draft?.request.tool ?? tool;
 
   async function confirm() {
-    if (panel === "first") {
-      await preview({ action: "switch", tool, pins, preset: preset || null });
-    } else if (panel === "folder") {
+    if (panel === "folder") {
       await submitFolder();
     } else if (draft) {
       await commit(draft);
@@ -376,21 +257,10 @@ function PolicyDialog() {
     <div role="dialog" aria-modal="true" aria-labelledby="deployment-title"
       className="max-h-[86vh] w-full max-w-[520px] overflow-y-auto rounded-xl border border-border bg-surface p-5 text-[13px] text-secondary shadow-2xl">
       <div className="mb-4 flex items-center justify-between">
-        <h2 id="deployment-title" className="font-semibold text-primary">{t("deployment." + titles[panel])} · {agent}</h2>
+        <h2 id="deployment-title" className="font-semibold text-primary">{t(title)} · {agent}</h2>
         <button disabled={busy} onClick={close} aria-label={t("deployment.cancel")}><X size={16} /></button>
       </div>
       <fieldset className="space-y-3" disabled={busy}>
-        {panel === "settings" && <>
-          <Preference name="skip" value={skip} update={setSkip} />
-          {state?.exclusive && <button className={button} onClick={() => void perform(() => preview({ tool, action: "exit" }))}>{t("deployment.exit")}</button>}
-        </>}
-        {panel === "first" && <InitialPins />}
-        {panel === "manual" && <div className="grid gap-2">
-          {(["temporary", "append", "pins"] as const).map((choice) => <button key={choice}
-            className={button} disabled={!preset && choice === "append"} onClick={() => void perform(() => manual(choice))}>
-            {t(choice === "pins" ? "deployment.pin" : "deployment." + choice)} · {ids.length}
-          </button>)}
-        </div>}
         {panel === "folder" && <>
           <select className="app-input w-full" value={preset} onChange={(event) => setPreset(event.target.value)}>
             {presets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -399,12 +269,12 @@ function PolicyDialog() {
           {!preset && <input className="app-input w-full" placeholder={t("preset.name")} value={name} onChange={(event) => setName(event.target.value)} />}
         </>}
         {panel === "preview" && draft && <ChangeList plan={draft} />}
-        {showApply && <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 pt-2">
           <button className={button} onClick={close}>{t("deployment.cancel")}</button>
           <button className={primary} disabled={panel === "folder" && !preset && !name.trim()} onClick={() => void perform(confirm)}>
-            {t(panel === "first" ? "deployment.next" : "deployment.confirm")}
+            {t("deployment.confirm")}
           </button>
-        </div>}
+        </div>
       </fieldset>
     </div>
   </div>;

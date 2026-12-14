@@ -1,4 +1,3 @@
-import { useDeployment } from "../context/DeploymentContext";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -74,7 +73,6 @@ export function AddSkillsSheet(props: Props) {
 
 function AddSkillsSheetBody({ onClose, target, managedSkills, onInstalled }: Props) {
   const { t } = useTranslation();
-  const deployment = useDeployment();
   const [search, setSearch] = useState("");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   // Channels (`source_type`) and Sources (the upstream a skill came from) are
@@ -394,12 +392,6 @@ function AddSkillsSheetBody({ onClose, target, managedSkills, onInstalled }: Pro
     const failures: string[] = [];
     try {
       if (target.kind === "global") {
-        const intercepted = await deployment.intercept(target.agentKey, [...selectableSelected], async () => {
-          await onInstalled();
-          onClose();
-        });
-        if (intercepted) return;
-
         for (const id of selectableSelected) {
           try {
             await api.syncSkillToTool(id, target.agentKey);

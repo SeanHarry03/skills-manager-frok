@@ -21,6 +21,19 @@ Choose a Git folder or individual skills in the Git import preview. Browse witho
 
 在 Windows x64 上安装项目依赖后，运行 `npm run tauri:build:windows`。安装包生成在 `src-tauri/target/release/bundle/nsis/`。此命令跳过更新器签名产物，保留默认发布流程的配置。
 
+## [1.46.2] - 2026-12-13
+
+### 用户可见更新
+
+- 全局工作区直接点击多个 Preset，再次点击取消。移除叠加、独占和相关设置，保留常驻星标。
+- 取消预设时保留常驻技能和其他已选预设仍在使用的技能。左侧仍用于浏览和编辑。
+- 旧版独占记录在启动时自动解除。保留已部署技能和常驻配置，原独占预设不再被锁定。
+
+### User-facing
+
+- Select multiple presets directly in a global workspace. Click again to deselect. Pinned skills and skills required by another selected preset stay enabled.
+- Retire the old mode controls and release exclusive preset locks while keeping current deployments and pins.
+
 ## [1.46.1] - 2026-12-13
 
 ### 用户可见更新
