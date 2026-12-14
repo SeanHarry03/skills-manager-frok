@@ -1,4 +1,5 @@
-import { DeploymentControls, useDeployment } from "../context/DeploymentContext";
+import { Star } from "lucide-react";
+import { useDeployment } from "../context/DeploymentContext";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -174,15 +175,9 @@ export function Sidebar() {
     { name: t("sidebar.backup"), path: "/backup", icon: CloudUpload },
   ];
 
-  const handleSwitchPreset = (id: string, browseOnly = false) => {
-    const active = deployment.state;
-    if (!browseOnly && active?.exclusive && deployment.direct && active.preset !== id) {
-      deployment.switchTo(id);
-      return;
-    }
-
+  const browsePreset = (id: string) => {
     setViewedPresetId(id);
-    deployment.openScope(active?.exclusive || browseOnly ? "enabled" : "all");
+    deployment.openScope("enabled");
   };
 
   const handleCreatePreset = async (name: string, description?: string, icon?: string) => {
@@ -436,7 +431,15 @@ export function Sidebar() {
         {/* Scrollable section */}
         <div className="px-2.5 flex-1 overflow-y-auto scrollbar-hide min-h-0">
 
-          <DeploymentControls />
+          <button
+            className="mb-2 flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[14px] text-secondary hover:bg-surface-hover"
+            onClick={() => deployment.openScope("pinned")}
+            title={deployment.agent?.display_name}
+          >
+            <Star className="h-4 w-4 text-amber-500" />
+            {t("deployment.pinned")} Skill
+            <span className="ml-auto text-[12px] text-muted">{deployment.state?.pins.length}</span>
+          </button>
           {/* ── Presets ── */}
           <div className="mb-1.5 px-2.5 flex items-center gap-1">
             <button
@@ -477,12 +480,8 @@ export function Sidebar() {
                                 )}
                               >
                                 <button
-                                  onClick={() => handleSwitchPreset(preset.id)}
-                                  onContextMenu={(event) => {
-                                    event.preventDefault();
-                                    handleSwitchPreset(preset.id, true);
-                                  }}
-                                  title={deployment.state?.exclusive ? t("deployment.click") : preset.description || undefined}
+                                  onClick={() => browsePreset(preset.id)}
+                                  title={preset.description || t("deployment.view")}
                                   className={cn(
                                     "flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left text-[14px] leading-5 outline-none",
                                     isActive ? "font-medium text-primary" : "text-tertiary group-hover:text-secondary"
@@ -499,9 +498,6 @@ export function Sidebar() {
                                     <PresetIcon className="h-3 w-3" />
                                   </span>
                                   <span className="flex-1 truncate">{preset.name}</span>
-                                  {deployment.state?.preset === preset.id && (
-                                    <span className="text-emerald-500" title={t("deployment.running")}>●</span>
-                                  )}
                                   <span className="ml-auto flex h-[18px] w-[32px] shrink-0 items-center justify-end group-hover:hidden">
                                     {preset.skill_count > 0 && (
                                       <span
@@ -774,6 +770,7 @@ export function Sidebar() {
       />
 
       <ConfirmDialog
+        lockWhileRunning
         open={deleteTarget !== null}
         message={t("preset.deleteConfirm", { name: deleteTarget?.name || "" })}
         onClose={() => setDeleteTarget(null)}

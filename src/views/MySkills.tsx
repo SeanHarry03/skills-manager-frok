@@ -28,7 +28,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
-import { DeploymentBar, PinButton, useDeployment } from "../context/DeploymentContext";
+import { LibraryTarget, PinButton, useDeployment } from "../context/DeploymentContext";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -1306,10 +1306,9 @@ export function MySkills() {
             {skills.length}
           </span>
         </h1>
-
+        <LibraryTarget />
       </div>
 
-      <DeploymentBar />
       <div className="app-toolbar">
         <div className="flex flex-1 items-center gap-3">
           <div className="relative w-full min-w-[200px] max-w-[280px]">

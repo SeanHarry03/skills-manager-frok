@@ -140,15 +140,17 @@ pub fn require_unpinned(store: &SkillStore, id: &str) -> Result<()> {
 }
 
 pub fn check_preset_delete(store: &SkillStore, id: &str) -> Result<()> {
-    let count: i64 = store.conn.lock().unwrap().query_row(
-        "SELECT COUNT(*) FROM exclusive_preset_state WHERE preset_id=?",
+    let agents: Option<String> = store.conn.lock().unwrap().query_row(
+        "SELECT group_concat(tool, ', ') FROM exclusive_preset_state WHERE preset_id=?",
         [id],
-        |r| r.get(0),
+        |row| row.get(0),
     )?;
-    ensure!(
-        count == 0,
-        "此预设正在独占使用，请先切换到其他预设、仅保留常驻或退出独占"
-    );
+
+    if let Some(agents) = agents {
+        anyhow::bail!(
+            "此预设正在独占使用（{agents}）。请在对应 Agent 的全局工作区切换预设、仅保留常驻或退出独占，然后再删除。"
+        );
+    }
     Ok(())
 }
 

@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/error";
 import { useEffect, useState } from "react";
 import { X, AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -29,6 +30,13 @@ export function ConfirmDialog({
 }: Props) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState("");
+
+  useEffect(() => {
+    if (!open) {
+      setFailure("");
+    }
+  }, [open]);
 
   // Escape closes the dialog, except while the confirmed action is running.
   useEffect(() => {
@@ -49,9 +57,13 @@ export function ConfirmDialog({
 
   const handleConfirm = async () => {
     setLoading(true);
+    setFailure("");
+
     try {
       await onConfirm();
       onClose();
+    } catch (error) {
+      setFailure(getErrorMessage(error, t("common.error")));
     } finally {
       setLoading(false);
     }
@@ -76,6 +88,11 @@ export function ConfirmDialog({
         </div>
 
         <p className="text-[13px] text-tertiary mb-5">{message}</p>
+        {failure && (
+          <p role="alert" className="mb-4 break-words rounded-lg bg-red-500/10 p-3 text-[13px] text-red-600 dark:text-red-400">
+            {failure}
+          </p>
+        )}
         {details && details.length > 0 ? (
           <div className="mb-5 flex flex-wrap gap-2 overflow-y-auto min-h-0">
             {details.map((detail) => (

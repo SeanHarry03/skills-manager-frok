@@ -21,6 +21,18 @@ Choose a Git folder or individual skills in the Git import preview. Browse witho
 
 在 Windows x64 上安装项目依赖后，运行 `npm run tauri:build:windows`。安装包生成在 `src-tauri/target/release/bundle/nsis/`。此命令跳过更新器签名产物，保留默认发布流程的配置。
 
+## [1.46.1] - 2026-12-13
+
+### 用户可见更新
+
+- 左侧 Preset 仅浏览和编辑。前往「全局工作区 → Codex」等具体工作区，在顶部选择叠加或独占。叠加时点击已勾选的预设可停用，独占时点击当前预设可重新应用。
+- 点击星标管理常驻。全部 Agents 页的批量操作跳过独占中的 Agent。删除被拦截时，确认框会显示原因及占用预设的 Agent。
+
+### User-facing
+
+- The sidebar now opens presets for editing. Choose stack or exclusive mode in each agent workspace. Click an applied exclusive preset to reapply it.
+- Pin skills in the workspace. Overview actions skip exclusive agents. Blocked deletion shows which agents still use the preset.
+
 ## [1.46.0] - 2026-12-13
 
 ### 用户可见更新

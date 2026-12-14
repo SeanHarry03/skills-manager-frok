@@ -31,7 +31,7 @@
     "cancel": "Cancel",
     "confirm": "Apply",
     "skip": "Skip confirmation for routine switches",
-    "click": "Switch on click, right-click to browse",
+    "excluded": "Batch actions skip exclusive agents ({{agents}}). Switch presets in their workspaces.",
     "warn": "Only managed global deployments of this agent will change. Library files stay in place.",
     "updated": "Deployments updated. Start a new chat or restart your agent if old skills remain visible.",
     "warning": "Last switch interrupted. Review deployments and reapply.",

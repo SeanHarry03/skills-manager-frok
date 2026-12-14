@@ -1,8 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useState, useRef, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMatch, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Star, X, ShieldCheck } from "lucide-react";
+import { Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "./AppContext";
 import { getErrorMessage } from "../lib/error";
@@ -24,7 +24,11 @@ function useController() {
   const navigate = useNavigate();
   const [selected, setSelected] = useState(() => localStorage.getItem("deployment.agent") || "codex");
   const agents = app.tools.filter((agent) => agent.enabled && agent.installed);
-  const agent = agents.find((item) => item.key === selected) ?? agents[0];
+  const codingRoute = useMatch("/global-workspace/:agentKey");
+  const lobsterRoute = useMatch("/lobster-workspace/:agentKey");
+  const routeKey = codingRoute?.params.agentKey ?? lobsterRoute?.params.agentKey;
+  const preferred = agents.find((item) => item.key === selected) ?? agents[0];
+  const agent = routeKey ? agents.find((item) => item.key === routeKey) : preferred;
   const tool = agent?.key ?? "";
   const [loaded, setLoaded] = useState<{ tool: string; status: Deployment }>();
   const state = loaded?.tool === tool ? loaded.status : undefined;
@@ -38,11 +42,18 @@ function useController() {
   const [name, setName] = useState("");
   const [backup, setBackup] = useState(true);
   const [skip, setSkip] = useState(() => localStorage.getItem("deployment.skip") === "yes");
-  const [direct, setDirect] = useState(() => localStorage.getItem("deployment.direct") !== "no");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const completion = useRef<Completed | null>(null);
   const pending = useRef(false);
+
+  // Keep library stars and repository batches scoped to the last visited workspace.
+  useEffect(() => {
+    if (!routeKey || routeKey !== tool) return;
+
+    localStorage.setItem("deployment.agent", tool);
+    setSelected(tool);
+  }, [routeKey, tool]);
 
   useEffect(() => {
     if (!tool) return;
@@ -113,13 +124,6 @@ function useController() {
     close();
     setRevision((previous) => previous + 1);
 
-    if (["switch", "undo", "exit"].includes(plan.request.action)) {
-      if (plan.next.preset) {
-        app.setViewedPresetId(plan.next.preset);
-      }
-      openScope(plan.next.exclusive ? "live" : "all");
-    }
-
     toast.success(t("deployment.updated"));
     await app.refreshAppData();
     await completed?.();
@@ -127,7 +131,7 @@ function useController() {
 
   async function preview(request: ChangeRequest) {
     const plan = await previewDeployment(request);
-    if (skip && canSkipPreview(plan)) {
+    if (skip && canSkipPreview(plan) && plan.before.preset !== request.preset) {
       await commit(plan);
       return;
     }
@@ -198,7 +202,7 @@ function useController() {
 
   return {
     tool, agents, agent, state, selectTool, scope, setScope, openScope, togglePins, switchTo,
-    direct, setDirect, busy, panel, setPanel, close, perform, preview, draft, commit, skip, setSkip,
+    revision, busy, panel, setPanel, close, perform, preview, draft, commit, skip, setSkip,
     preset, setPreset, backup, setBackup, pins, setPins, folder, submitFolder, name, setName,
     intercept, manual, target, ids,
   };
@@ -219,67 +223,19 @@ export function DeploymentProvider({ children }: { children: ReactNode }) {
 //#endregion
 
 //#region Agent and active preset
-export function DeploymentControls() {
+/** Scope library stars and repository actions without changing any deployment. */
+export function LibraryTarget() {
   const { t } = useTranslation();
-  const { viewedPreset, presets } = useApp();
-  const { state, agents, agent, tool, selectTool, openScope, switchTo, busy, setPanel } = useDeployment();
-  if (!agent) return null;
-  const title = presets.find((item) => item.id === state?.preset)?.name;
-  const current = state?.preset ? title ?? t("deployment.missing") : t("deployment.only");
+  const { agents, tool, selectTool, busy } = useDeployment();
+  if (!tool) return null;
 
-  return <section className="mb-3 space-y-1.5 px-1 text-[12px]">
-    <div className="flex items-center gap-1">
-      <select aria-label={t("deployment.target")} className="app-input min-w-0 flex-1 py-1" value={tool}
-        disabled={busy} onChange={(event) => selectTool(event.target.value)}>
-        {agents.map((item) => <option key={item.key} value={item.key}>{item.display_name}</option>)}
-      </select>
-      <button className={button} onClick={() => setPanel("settings")} title={t("deployment.policy")}>
-        <ShieldCheck size={16} />
-      </button>
-    </div>
-    <div className="app-segmented flex">
-      <button className={"app-segmented-button flex-1 " + (!state?.exclusive ? "app-segmented-button-active" : "")}
-        disabled={!state?.exclusive || busy} onClick={() => setPanel("settings")}>{t("deployment.stack")}</button>
-      <button className={"app-segmented-button flex-1 " + (state?.exclusive ? "app-segmented-button-active" : "")}
-        disabled={!state || busy} onClick={() => switchTo(viewedPreset?.id ?? null)}>{t("deployment.exclusive")}</button>
-    </div>
-    {state?.exclusive && <button className="block w-full truncate text-left text-emerald-500"
-      title={current} onClick={() => openScope("live")}>● {current}</button>}
-    <div className="flex justify-between text-secondary">
-      <button className="flex items-center gap-1" onClick={() => openScope("pinned")}>
-        <Star size={13} className="text-amber-500" />{t("deployment.pinned")} {state?.pins.length}
-      </button>
-      <button onClick={() => openScope("live")}>{t("deployment.live")} {state?.installed.length}</button>
-    </div>
-  </section>;
-}
-
-export function DeploymentBar() {
-  const { t } = useTranslation();
-  const { presets, viewedPreset, managedSkills } = useApp();
-  const { state, agent, tool, busy, perform, preview, switchTo, setPanel } = useDeployment();
-  if (!state || !agent) return null;
-  const active = presets.find((item) => item.id === state.preset);
-  const overlap = state.members.filter((id) => state.pins.includes(id)).length;
-  const changed = (state.preset && !active) || managedSkills.some((skill) => isTemporary(state, skill.id))
-    || [...state.members, ...state.pins].some((id) => !state.installed.includes(id));
-  const activeTitle = state.preset ? active?.name ?? t("deployment.missing") : t("deployment.only");
-
-  return <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[12px] text-secondary">
-    <button className="font-medium text-primary" onClick={() => setPanel("settings")}>{agent.display_name} · {t(state.exclusive ? "deployment.exclusive" : "deployment.stack")}</button>
-    {state.exclusive && <span className="text-emerald-500">● {activeTitle}</span>}
-    <span title={t("deployment.counts", { count: overlap })}>{t("deployment.pinned")} {state.pins.length} · Preset {state.members.length} · {t("deployment.live")} {state.installed.length}</span>
-    {changed && <span className="text-amber-500">{t("deployment.changed")}</span>}
-    {state.interrupted && <span className="text-amber-500">{t("deployment.warning")}</span>}
-    <div className="ml-auto flex flex-wrap gap-1">
-      {viewedPreset && <button className={button} disabled={busy} onClick={() => switchTo(viewedPreset.id)}>
-        {t(state.preset === viewedPreset.id ? "deployment.again" : "deployment.switch")} · {viewedPreset.name}
-      </button>}
-      <button className={button} disabled={busy} onClick={() => switchTo(null)}>{t("deployment.only")}</button>
-      {state.undo && <button className={button} disabled={busy} onClick={() => void perform(() => preview({ action: "undo", tool }))}>{t("deployment.undo")}</button>}
-      {state.exclusive && <button className={button} disabled={busy} onClick={() => void perform(() => preview({ action: "exit", tool }))}>{t("deployment.exit")}</button>}
-    </div>
-  </div>;
+  return <label className="flex items-center gap-2 text-[12px] text-muted">
+    {t("deployment.target")}
+    <select className="app-input max-w-[200px] py-1" value={tool}
+      disabled={busy} onChange={(event) => selectTool(event.target.value)}>
+      {agents.map((item) => <option key={item.key} value={item.key}>{item.display_name}</option>)}
+    </select>
+  </label>;
 }
 
 export function PinButton({ id }: { id: string }) {
@@ -336,25 +292,32 @@ function ChangeList({ plan }: { plan: Preview }) {
   </>;
 }
 
-function Preference({ value, update, name }: { value: boolean; update: (checked: boolean) => void; name: "skip" | "direct" }) {
+function Preference({ value, update, name }: { value: boolean; update: (checked: boolean) => void; name: "skip" }) {
   const { t } = useTranslation();
   return <label className="flex items-center gap-2">
     <input type="checkbox" checked={value} onChange={(event) => {
       update(event.target.checked);
       localStorage.setItem("deployment." + name, event.target.checked ? "yes" : "no");
     }} />
-    {t(name === "direct" ? "deployment.click" : "deployment.skip")}
+    {t("deployment.skip")}
   </label>;
 }
 
 function InitialPins() {
-  const { managedSkills } = useApp();
+  const { managedSkills, presets } = useApp();
   const { t } = useTranslation();
-  const { state, pins, setPins, backup, setBackup } = useDeployment();
+  const { state, pins, setPins, backup, setBackup, preset, setPreset } = useDeployment();
   if (!state) return null;
   const names = new Map(managedSkills.map((skill) => [skill.id, skill.name]));
 
   return <>
+    <label className="flex items-center gap-2">
+      Preset
+      <select className="app-input min-w-0 flex-1" value={preset} onChange={(event) => setPreset(event.target.value)}>
+        {presets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        <option value="">{t("deployment.only")}</option>
+      </select>
+    </label>
     <p>{t("deployment.hint")}</p>
     <div className="flex items-center gap-2">
       <button className={button} onClick={() => setPins(pinnedAfter(pins, state.installed, true))}>{t("deployment.all")}</button>
@@ -379,7 +342,7 @@ function PolicyDialog() {
   const { presets } = useApp();
   const {
     panel, close, busy, state, draft, perform, commit, preview, tool, pins, preset, setPreset,
-    name, setName, submitFolder, manual, target, ids, direct, setDirect, skip, setSkip,
+    name, setName, submitFolder, manual, target, ids, skip, setSkip,
   } = useDeployment();
 
   useEffect(() => {
@@ -418,7 +381,6 @@ function PolicyDialog() {
       </div>
       <fieldset className="space-y-3" disabled={busy}>
         {panel === "settings" && <>
-          <Preference name="direct" value={direct} update={setDirect} />
           <Preference name="skip" value={skip} update={setSkip} />
           {state?.exclusive && <button className={button} onClick={() => void perform(() => preview({ tool, action: "exit" }))}>{t("deployment.exit")}</button>}
         </>}

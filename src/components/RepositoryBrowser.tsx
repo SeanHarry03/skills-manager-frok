@@ -86,7 +86,7 @@ export function RepositoryBrowser({ folders, titles, rename, onOpen, isGrid }: P
   const [request, setRequest] = useState<Request | null>(null);
   const [isChecking, setChecking] = useState(false);
   const deployment = useDeployment();
-  const { tool: selectedTool, selectTool } = deployment;
+  const { tool: selectedTool } = deployment;
 
   const available = tools.filter((item) => item.enabled && item.installed);
   const tool = available.find((item) => item.key === selectedTool) ?? available[0];
@@ -249,11 +249,7 @@ export function RepositoryBrowser({ folders, titles, rename, onOpen, isGrid }: P
   return (
     <div className="col-span-full mb-2">
       <div className="mb-2 flex items-center gap-2 text-[12px] text-muted">
-        <Settings2 size={14} /> {t("repository.target")}
-        <select className="app-input py-1" value={toolKey} onChange={(event) => selectTool(event.target.value)}>
-          {!tool && <option value="">{t("repository.noTool")}</option>}
-          {available.map((item) => <option value={item.key} key={item.key}>{item.display_name}</option>)}
-        </select>
+        <Settings2 size={14} /> {t("repository.target")} · {tool?.display_name ?? t("repository.noTool")}
         <span>{t("repository.browse")}</span>
       </div>
       <div className={isGrid ? "grid grid-cols-2 gap-3 lg:grid-cols-3" : "flex flex-col gap-2"}>

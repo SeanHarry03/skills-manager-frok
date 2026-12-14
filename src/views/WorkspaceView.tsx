@@ -27,7 +27,8 @@ import { cn, compactHomePath } from "../utils";
 import { useApp } from "../context/AppContext";
 import { useSkillViewMode } from "../hooks/useSkillViewMode";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { PresetBar } from "../components/PresetBar";
+import { OverviewPresets, WorkspacePresets } from "../components/WorkspacePresets";
+import { PinButton, useDeployment } from "../context/DeploymentContext";
 import { AgentIcon } from "../components/AgentIcon";
 import { DetailSheet } from "../components/DetailSheet";
 import { SegmentedTabs } from "../components/SegmentedTabs";
@@ -247,6 +248,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { tools, managedSkills, presets, refreshManagedSkills, refreshTools } = useApp();
+  const deployment = useDeployment();
 
   const [viewMode, setViewMode] = useSkillViewMode();
   const [search, setSearch] = useState("");
@@ -347,21 +349,17 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
     }
   }, [currentToolKey, t]);
 
-  const loadedAgentKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!currentToolKey) {
-      loadedAgentKeyRef.current = null;
       setLocalSkills([]);
       return;
     }
-    if (loadedAgentKeyRef.current === currentToolKey) return;
-    loadedAgentKeyRef.current = currentToolKey;
+    // A deployment can change the on-disk list without changing the current route.
     void loadLocalSkills();
     return () => {
       localSkillsRequestRef.current += 1;
-      loadedAgentKeyRef.current = null;
     };
-  }, [currentToolKey, loadLocalSkills]);
+  }, [currentToolKey, loadLocalSkills, deployment.revision]);
 
   // Load real on-disk skill counts for every installed agent while the overview
   // is shown (#287). Scoped to the overview (currentToolKey === null); the
@@ -733,6 +731,9 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
 
     return (
       <>
+        {isManaged && skill.center_skill_id && deployment.tool === currentToolKey && (
+          <PinButton id={skill.center_skill_id} />
+        )}
         {!isInSync && canPull && (
           <button
             onClick={(e) => {
@@ -845,7 +846,7 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
           </div>
 
           {presets.length > 0 && (
-            <PresetBar
+            <OverviewPresets
               presets={presets}
               managedSkills={managedSkills}
               agentKeys={presetBarAgentKeys}
@@ -1043,18 +1044,16 @@ export function WorkspaceView({ config }: { config: WorkspaceConfig }) {
           </div>
         )}
 
-        {/* Preset bar */}
-        {presets.length > 0 && (
-          <PresetBar
-            presets={presets}
-            managedSkills={managedSkills}
-            agentKeys={presetBarAgentKeys}
-            existsInWorkspace={existsInGlobal}
-            onAddSkill={handlePresetAdd}
-            onRemoveSkill={handlePresetRemove}
-            onComplete={handlePresetComplete}
-          />
-        )}
+        <WorkspacePresets
+          key={currentTool.key}
+          presets={presets}
+          managedSkills={managedSkills}
+          agentKeys={presetBarAgentKeys}
+          existsInWorkspace={existsInGlobal}
+          onAddSkill={handlePresetAdd}
+          onRemoveSkill={handlePresetRemove}
+          onComplete={handlePresetComplete}
+        />
       </div>
 
       {localSkillsLoading ? (

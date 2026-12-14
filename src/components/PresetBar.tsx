@@ -20,6 +20,8 @@ export interface PresetBarProps {
   confirmRemove?: (pairs: { skill: ManagedSkill; agentKey: string }[]) => Promise<boolean>;
   /** Whether the status badge counts agent copies or logical skills. */
   statusMode?: PresetStatusMode;
+  /** Pinned deployments count towards coverage but survive group deactivation. */
+  isPinned?: (skillId: string, agentKey: string) => boolean;
 }
 
 export function PresetBar({
@@ -31,6 +33,7 @@ export function PresetBar({
   onRemoveSkill,
   onComplete,
   confirmRemove,
+  isPinned,
   statusMode = "agent-pair",
 }: PresetBarProps) {
   const { t } = useTranslation();
@@ -90,7 +93,7 @@ export function PresetBar({
       .filter((s) => s.preset_ids.includes(preset.id))
       .flatMap((skill) =>
         agentKeys
-          .filter((agentKey) => existsInWorkspace(skill, agentKey))
+          .filter((agentKey) => existsInWorkspace(skill, agentKey) && !isPinned?.(skill.id, agentKey))
           .map((agentKey) => ({ skill, agentKey }))
       );
     // Busy before asking, so a second click cannot start another removal.
@@ -121,7 +124,7 @@ export function PresetBar({
     } finally {
       setLoadingKey(null);
     }
-  }, [agentKeys, confirmRemove, existsInWorkspace, managedSkills, onComplete, onRemoveSkill, t]);
+  }, [agentKeys, confirmRemove, existsInWorkspace, isPinned, managedSkills, onComplete, onRemoveSkill, t]);
 
   if (visiblePresets.length === 0) return null;
 
